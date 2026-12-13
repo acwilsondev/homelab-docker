@@ -9,6 +9,18 @@
 deployment:
   replicas: 1
 
+# hostPorts 80/443 can only be held by one pod on this single node, so a
+# RollingUpdate leaves the replacement Pending forever. Recreate stops the
+# old pod first, at the cost of a short outage on every Traefik rollout.
+updateStrategy:
+  type: Recreate
+
+# CrowdSec's agent tails this pod's log and parses the access lines with
+# crowdsecurity/traefik (see k8s/apps/crowdsec/values.yaml).
+accessLog:
+  enabled: true
+  format: common
+
 ports:
   web:
     hostPort: 80
