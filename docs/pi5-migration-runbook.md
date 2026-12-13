@@ -1,0 +1,527 @@
+# pi5 migration runbook
+
+Moves the cluster from `anarchy-pizza` (x86) to `pi5` (Raspberry Pi 5, arm64,
+Ubuntu 26.04). Written 2026-12-13 from a read-only look at both hosts. **None
+of these commands have been run yet.** Treat the first rehearsal as their test.
+
+Order: [bootstrap](#1-bootstrap-pi5), [copy data](#3-copy-data),
+[rehearse](#4-rehearse), [cut over](#5-cut-over), and if needed
+[roll back](#6-roll-back).
+
+Each command block says where it runs. "Workstation" means a bash shell on a
+third computer that can `ssh anarchy-pizza` and `ssh pi5`. Merge the pi5 files
+into `main` first, because Argo CD on pi5 reads `main`.
+
+## 0. What differs on pi5
+
+| | pi5 |
+|---|---|
+| Root app | `k8s/pi5/root-app.yaml`: shares `k8s/apps/`, leaves out `webui` and `vikunja-tagger` |
+| Tailscale names | `argocd-pi5`, `lldap-pi5`, `tailscale-operator-pi5` |
+| Certificate | No `llm.anarchy.pizza`. Applied by hand at cutover, not synced |
+| Cluster data | 11 TB USB disk under `/mnt/storage/cluster`, outside the Samba share |
+
+**Never apply `k8s/pi5/` on anarchy-pizza.** Its root app has the same name and
+would prune the excluded apps there.
+
+`k8s/pi5/manifests/header-auth-apps.yaml` and `k8s/pi5/cutover/certificate.yaml`
+are copies of files in `k8s/apps/ingress/` minus the AI entries. A new route or
+domain added there has to be added to the copy too.
+
+## Objects git does not hold
+
+Names only. All exist on anarchy-pizza today unless marked new.
+
+### Secrets to copy
+
+| Namespace | Secret |
+|---|---|
+| `authelia` | `authelia-secrets`, `authelia-identity-providers` |
+| `cert-manager` | `letsencrypt-account-key` |
+| `freshrss` | `freshrss-secrets` |
+| `homarr` | `homarr-secrets`, `homarr-oidc-secrets` |
+| `lldap` | `lldap-secrets`, `lldap-bootstrap-users` |
+| `matrix` | `matrix-oidc-providers`, `matrix-oidc-secrets`, `matrix-postgres-secrets`, `matrix-redis-secrets`, `matrix-synapse-signingkey` |
+| `searxng` | `searxng-secret` |
+| `tailscale` | `operator-oauth` |
+| `traefik` | `crowdsec-bouncer-key`, `anarchy-pizza-tls` |
+| `vikunja` | `vikunja-secrets`, `vikunja-oidc-secrets`, `vikunja-postgres-secrets` |
+
+`matrix-synapse-signingkey` looks chart-made but is not: the chart's key job is
+disabled, so nothing would create it on pi5.
+
+### ConfigMap to copy
+
+`lldap/lldap-bootstrap-groups`
+
+### Created new on pi5
+
+- `argocd/homelab-docker-repo`: repository credential with its own deploy key
+  (anarchy-pizza calls its one `anarchy-pizza-docker-repo`).
+- `ClusterIssuer` `letsencrypt` (cluster-scoped, not a secret, not in git).
+
+### Do not copy
+
+Something on pi5 creates these itself. Copying the Tailscale state secrets would
+make pi5 take over anarchy-pizza's tailnet identities.
+
+- `argocd`: `argocd-secret`, `argocd-redis`, `argocd-initial-admin-secret`,
+  `argocd-notifications-secret`
+- `cert-manager/cert-manager-webhook-ca`
+- `crowdsec/crowdsec-lapi-secrets`, `matrix/matrix-synapse`,
+  `vaultwarden/vaultwarden` (rendered by their charts)
+- `tailscale/operator` and `tailscale/ts-*`
+- `kube-system` secrets and all `sh.helm.release.*`
+- `vikunja-tagger/vikunja-tagger-secrets` (app does not run on pi5)
+
+### Host files, not in git
+
+- anarchy-pizza `~/update_ddns.sh`, its crontab line, and `PORKBUN_API_KEY` and
+  `PORKBUN_SECRET_KEY` from `~/.env`
+- anarchy-pizza Samba share `device-backups` (`/storage/nas/device-backups`,
+  101 MB) and its user `sambauser`
+
+## 1. Bootstrap pi5
+
+Also reserve `192.168.4.113` for pi5's Wi-Fi interface in the router. If you
+move to Ethernet or another address, change
+`k8s/pi5/rehearsal/coredns-custom.yaml` and the commands here.
+
+### 1.1 Host settings (on pi5)
+
+```bash
+mountpoint /mnt/storage   # must succeed before going on
+
+sudo install -d -m 755 /mnt/storage/cluster /mnt/storage/cluster/storage
+sudo install -d -o 1000 -g 1000 /mnt/storage/cluster/storage/media/books
+sudo ln -sT /mnt/storage/cluster/storage /storage
+
+printf 'fs.inotify.max_user_instances=1024\nfs.inotify.max_user_watches=524288\n' |
+  sudo tee /etc/sysctl.d/99-inotify.conf
+sudo sysctl --system
+
+sudo fallocate -l 4G /mnt/storage/cluster/swapfile
+sudo chmod 600 /mnt/storage/cluster/swapfile
+sudo mkswap /mnt/storage/cluster/swapfile
+echo '/mnt/storage/cluster/swapfile none swap sw,nofail,x-systemd.requires-mounts-for=/mnt/storage 0 0' |
+  sudo tee -a /etc/fstab
+sudo swapon /mnt/storage/cluster/swapfile
+```
+
+The inotify values match anarchy-pizza; the stock ones crash the CrowdSec agent.
+
+### 1.2 k3s, gated on the disk (on pi5)
+
+Write the gate before installing, so k3s never starts without it.
+
+```bash
+sudo mkdir -p /etc/systemd/system/k3s.service.d
+printf '[Unit]\nRequiresMountsFor=/mnt/storage\nAssertPathIsMountPoint=/mnt/storage\n' |
+  sudo tee /etc/systemd/system/k3s.service.d/10-require-storage.conf
+
+curl -sfL https://get.k3s.io |
+  INSTALL_K3S_VERSION='v1.36.3+k3s1' INSTALL_K3S_SKIP_START=true sh -s - server \
+    --disable traefik \
+    --disable servicelb \
+    --data-dir /mnt/storage/cluster/k3s \
+    --default-local-storage-path /mnt/storage/cluster/volumes
+
+sudo systemctl daemon-reload
+sudo systemctl start k3s
+
+mkdir -p ~/.kube
+sudo cat /etc/rancher/k3s/k3s.yaml > ~/.kube/config
+chmod 600 ~/.kube/config
+echo 'export KUBECONFIG=$HOME/.kube/config' >> ~/.bashrc
+export KUBECONFIG=$HOME/.kube/config
+kubectl get nodes
+```
+
+Check the gate once, while the cluster is still empty: run `sudo poweroff`,
+unplug the USB disk, and boot. `systemctl is-active k3s` must not say `active`.
+Plug the disk back in and reboot.
+
+The disk is mounted with `nofail` and a 15 s device timeout. If it is slow to
+appear at boot, k3s stays down until `sudo systemctl start k3s`.
+
+### 1.3 Namespaces, CRDs, cert-manager, Tailscale, Argo CD (on pi5)
+
+The root app holds Traefik objects for many namespaces. On an empty cluster its
+first sync fails without the namespaces and CRDs, so create both first.
+
+Install Helm from a release tarball and check its checksum:
+
+```bash
+cd ~ && V=v3.19.0
+curl -fsSLO https://get.helm.sh/helm-$V-linux-arm64.tar.gz
+curl -fsSL https://get.helm.sh/helm-$V-linux-arm64.tar.gz.sha256sum | sha256sum -c -
+tar -xzf helm-$V-linux-arm64.tar.gz linux-arm64/helm
+sudo install linux-arm64/helm /usr/local/bin/helm
+```
+
+```bash
+git clone https://github.com/acwilsondev/homelab-docker.git ~/homelab-docker
+
+for ns in argocd cert-manager tailscale traefik authelia calibre-web crowdsec \
+  dozzle freshrss homarr lldap matrix searxng uptime-kuma vaultwarden vikunja; do
+  kubectl create namespace "$ns"
+done
+
+# Version must match k8s/apps/traefik/application.yaml
+helm show crds traefik --repo https://traefik.github.io/charts --version 41.7.1 |
+  kubectl apply --server-side -f -
+
+helm install cert-manager cert-manager --repo https://charts.jetstack.io \
+  --version v1.21.1 -n cert-manager --set crds.enabled=true --wait
+
+kubectl apply -n argocd --server-side --force-conflicts \
+  -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.1/manifests/install.yaml
+```
+
+```bash
+kubectl apply -f - <<'EOF'
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: YOUR-ACME-EMAIL   # replace
+    privateKeySecretRef:
+      name: letsencrypt-account-key
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: traefik
+EOF
+```
+
+### 1.4 Copy the secrets (workstation)
+
+Objects go straight from one cluster to the other. Nothing is printed or written
+to disk.
+
+```bash
+set -o pipefail
+copy() { # kind namespace name
+  ssh anarchy-pizza "kubectl --kubeconfig .kube/config get $1 -n $2 $3 -o json" |
+    ssh pi5 "python3 -c 'import json,sys; o=json.load(sys.stdin); m=o[\"metadata\"]; o[\"metadata\"]={\"name\":m[\"name\"],\"namespace\":m[\"namespace\"]}; json.dump(o,sys.stdout)' |
+      sudo k3s kubectl apply --server-side --force-conflicts -f -" || echo "FAILED: $1 $2/$3"
+}
+for s in authelia/authelia-secrets authelia/authelia-identity-providers \
+  cert-manager/letsencrypt-account-key freshrss/freshrss-secrets \
+  homarr/homarr-secrets homarr/homarr-oidc-secrets \
+  lldap/lldap-secrets lldap/lldap-bootstrap-users \
+  matrix/matrix-oidc-providers matrix/matrix-oidc-secrets \
+  matrix/matrix-postgres-secrets matrix/matrix-redis-secrets \
+  matrix/matrix-synapse-signingkey searxng/searxng-secret \
+  tailscale/operator-oauth traefik/crowdsec-bouncer-key traefik/anarchy-pizza-tls \
+  vikunja/vikunja-secrets vikunja/vikunja-oidc-secrets \
+  vikunja/vikunja-postgres-secrets; do
+  copy secret "${s%/*}" "${s#*/}"
+done
+copy configmap lldap lldap-bootstrap-groups
+```
+
+Stripping the metadata matters: a copied Argo CD tracking annotation would let
+Argo CD prune the signing key.
+
+### 1.5 Tailscale operator (on pi5)
+
+It reads the copied `operator-oauth` secret. The hostname keeps it from colliding
+with anarchy-pizza's operator.
+
+```bash
+helm install tailscale-operator tailscale-operator \
+  --repo https://pkgs.tailscale.com/helmcharts --version 1.102.2 \
+  -n tailscale --set operatorConfig.hostname=tailscale-operator-pi5
+```
+
+### 1.6 Repository key and root app
+
+On the workstation, make a new read-only deploy key:
+
+```bash
+ssh-keygen -t ed25519 -N '' -C pi5-argocd -f ./pi5-deploy
+gh repo deploy-key add ./pi5-deploy.pub -R acwilsondev/homelab-docker -t pi5-argocd
+scp ./pi5-deploy pi5:pi5-deploy && rm ./pi5-deploy ./pi5-deploy.pub
+```
+
+On pi5. Apply the DNS override first, so no pod ever talks to anarchy-pizza's
+Authelia:
+
+```bash
+cd ~
+kubectl -n argocd create secret generic homelab-docker-repo \
+  --from-literal=type=git \
+  --from-literal=url=git@github.com:acwilsondev/homelab-docker.git \
+  --from-file=sshPrivateKey=pi5-deploy
+kubectl -n argocd label secret homelab-docker-repo argocd.argoproj.io/secret-type=repository
+shred -u pi5-deploy
+
+kubectl apply -f ~/homelab-docker/k8s/pi5/rehearsal/coredns-custom.yaml
+kubectl -n kube-system rollout restart deploy/coredns
+kubectl apply -f ~/homelab-docker/k8s/pi5/root-app.yaml
+kubectl -n argocd get applications -w
+```
+
+Traefik may show `Progressing`, as on anarchy-pizza: nothing gives its
+`LoadBalancer` service an address.
+
+### 1.7 Register the CrowdSec bouncer (on pi5)
+
+Do this as soon as `crowdsec-lapi` is ready. pi5 has a fresh CrowdSec database,
+and until the key is registered the bouncer blocks every request.
+
+```bash
+kubectl -n crowdsec rollout status deploy/crowdsec-lapi
+kubectl -n crowdsec exec deploy/crowdsec-lapi -- cscli bouncers add traefik --key \
+  "$(kubectl -n traefik get secret crowdsec-bouncer-key -o jsonpath='{.data.BOUNCER_KEY}' | base64 -d)" >/dev/null
+kubectl -n crowdsec exec deploy/crowdsec-lapi -- cscli bouncers list
+```
+
+## 2. Data that moves
+
+| Data | How |
+|---|---|
+| Volumes `authelia-data`, `calibre-web-config`, `freshrss-data`, `freshrss-extensions`, `homarr-appdata`, `lldap-data`, `matrix-synapse`, `searxng-config`, `uptime-kuma-data`, `vaultwarden-data-vaultwarden-0`, `vikunja-files` | tar of the volume directory |
+| `vikunja` database (12 MB), `synapse` database (19 MB) | `pg_dump` and `pg_restore`. Raw files are not safe across x86 and ARM |
+| `/storage/media/books` (39 GB) | rsync |
+| Not copied: `searxng-cache`, `searxng-valkey-data`, CrowdSec volumes | rebuilt |
+| Not copied: `webui-data` | archive it yourself if you want the chat history |
+
+Images with floating tags (`lldap:stable`, `uptime-kuma:2`, `authelia:4.39`,
+`postgres:18`, `valkey:9-alpine`) may be newer on pi5 than on anarchy-pizza.
+
+About 490 GB under `/storage` is not used by the cluster (Nextcloud, MinIO,
+music, video and more). Copy, archive or delete it before retiring anarchy-pizza.
+
+## 3. Copy data
+
+Used by both the rehearsal and the cutover. anarchy-pizza's apps are down from
+step 3.2 until you restart them.
+
+### 3.1 Books (workstation, any time, apps can stay up)
+
+Needs a running `ssh-agent` with your key, so anarchy-pizza can reach pi5.
+
+```bash
+ssh -A anarchy-pizza 'rsync -a --delete --info=progress2 /storage/media/books/ aaron@192.168.4.113:/storage/media/books/'
+```
+
+### 3.2 Stop the apps (run on anarchy-pizza, and again on pi5)
+
+On anarchy-pizza use `export KUBECONFIG=$HOME/.kube/config`. Turn off auto-sync
+on the root app **first**, or it turns the children's back on.
+
+```bash
+off='{"spec":{"syncPolicy":{"automated":null}}}'
+kubectl -n argocd patch application homelab-docker --type merge -p "$off"
+for a in $(kubectl -n argocd get applications -o name); do
+  kubectl -n argocd patch "$a" --type merge -p "$off"
+done
+
+for d in authelia/authelia calibre-web/calibre-web freshrss/freshrss homarr/homarr \
+  lldap/lldap matrix/matrix-synapse searxng/searxng uptime-kuma/uptime-kuma vikunja/vikunja; do
+  kubectl -n "${d%/*}" scale deploy "${d#*/}" --replicas=0
+done
+kubectl -n vaultwarden scale statefulset vaultwarden --replicas=0
+kubectl get pods -A   # wait until those are gone; both postgres pods stay up
+```
+
+On pi5 the apps must have synced once, so that every volume exists.
+
+### 3.3 Export (on anarchy-pizza, needs your sudo password)
+
+```bash
+cat > ~/pi5-export.sh <<'EOF'
+#!/bin/bash
+set -euo pipefail
+umask 077
+out=/home/aaron/pi5-export
+rm -rf "$out"; mkdir -p "$out"
+for c in authelia_authelia-data calibre-web_calibre-web-config freshrss_freshrss-data \
+  freshrss_freshrss-extensions homarr_homarr-appdata lldap_lldap-data matrix_matrix-synapse \
+  searxng_searxng-config uptime-kuma_uptime-kuma-data \
+  vaultwarden_vaultwarden-data-vaultwarden-0 vikunja_vikunja-files; do
+  dirs=(/var/lib/rancher/k3s/storage/pvc-*_"$c")
+  [ ${#dirs[@]} -eq 1 ] && [ -d "${dirs[0]}" ] || { echo "no single volume for $c"; exit 1; }
+  tar -C "${dirs[0]}" --numeric-owner -cpf "$out/$c.tar" .
+done
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+for db in vikunja/vikunja-postgresql matrix/matrix-postgresql; do
+  kubectl -n "${db%/*}" exec "deploy/${db#*/}" -- \
+    sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$out/${db#*/}.dump"
+done
+chown -R aaron:aaron "$out"
+ls -l "$out"
+EOF
+sudo bash ~/pi5-export.sh
+```
+
+### 3.4 Transfer (workstation)
+
+```bash
+set -o pipefail
+ssh anarchy-pizza 'tar -C pi5-export -cf - .' |
+  ssh pi5 'umask 077; rm -rf pi5-import; mkdir pi5-import; tar -C pi5-import -xf -'
+```
+
+### 3.5 Import (on pi5, after stopping its apps as in 3.2)
+
+This deletes what is in pi5's volumes and databases.
+
+```bash
+cat > ~/pi5-import.sh <<'EOF'
+#!/bin/bash
+set -euo pipefail
+[ "$(hostname)" = pi5 ] || { echo "run on pi5 only"; exit 1; }
+in=/home/aaron/pi5-import
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+for t in "$in"/*.tar; do
+  c=$(basename "$t" .tar)
+  dirs=(/mnt/storage/cluster/volumes/pvc-*_"$c")
+  [ ${#dirs[@]} -eq 1 ] && [ -d "${dirs[0]}" ] || { echo "no single volume for $c"; exit 1; }
+  find "${dirs[0]}" -mindepth 1 -delete
+  tar -C "${dirs[0]}" --numeric-owner -xpf "$t"
+done
+for db in vikunja/vikunja-postgresql matrix/matrix-postgresql; do
+  ns=${db%/*}; d=deploy/${db#*/}
+  opts=''
+  [ "$ns" = matrix ] && opts='-T template0 -E UTF8 --lc-collate=C --lc-ctype=C'
+  kubectl -n "$ns" exec "$d" -- sh -c "dropdb -U \"\$POSTGRES_USER\" --force \"\$POSTGRES_DB\" && createdb -U \"\$POSTGRES_USER\" $opts \"\$POSTGRES_DB\""
+  kubectl -n "$ns" exec -i "$d" -- \
+    sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --exit-on-error' < "$in/${db#*/}.dump"
+done
+echo "import done"
+EOF
+sudo bash ~/pi5-import.sh
+```
+
+## 4. Rehearse
+
+DNS and the router stay on anarchy-pizza throughout.
+
+1. Do [step 3](#3-copy-data). After 3.3, bring anarchy-pizza back (workstation):
+
+    ```bash
+    ssh anarchy-pizza 'kubectl --kubeconfig .kube/config apply -f -' < k8s/argocd/root-app.yaml
+    ```
+
+    The root app restores the children's auto-sync, and they restore the
+    replicas. Check that the apps answer.
+
+2. After 3.5 and **before starting pi5's apps**, turn off the copied Uptime Kuma
+   notifications (on pi5):
+
+    ```bash
+    sudo python3 - <<'EOF'
+    import glob, sqlite3
+    [db] = glob.glob('/mnt/storage/cluster/volumes/pvc-*_uptime-kuma_uptime-kuma-data/kuma.db')
+    c = sqlite3.connect(db)
+    c.execute('update notification set active = 0')
+    c.commit()
+    EOF
+    ```
+
+3. Start pi5's apps: `kubectl apply -f ~/homelab-docker/k8s/pi5/root-app.yaml`.
+
+4. On one computer only, add to its hosts file:
+
+    ```text
+    192.168.4.113 auth.anarchy.pizza dozzle.anarchy.pizza uptime.anarchy.pizza search.anarchy.pizza news.anarchy.pizza library.anarchy.pizza vault.anarchy.pizza vikunja.anarchy.pizza homarr.anarchy.pizza matrix.anarchy.pizza chat.anarchy.pizza
+    ```
+
+5. Check, in a private browser window:
+
+    - The certificate is valid on every name.
+    - Authelia login, then Dozzle, Uptime Kuma, SearXNG, FreshRSS, Calibre-web.
+    - OIDC sign-in on Vikunja, Homarr and Matrix (through Element).
+    - Vaultwarden unlock, and opening an attachment.
+    - Old data is there: tasks, messages, media, feeds, books.
+    - `http://lldap-pi5:17170` and `https://argocd-pi5` over Tailscale.
+    - `kubectl get pods -A` shows no restarts piling up, and `free -h` has room.
+    - Reboot pi5 and check that everything returns.
+
+    A banned address: `cscli decisions delete --ip <address>` in the
+    `crowdsec-lapi` pod.
+
+6. Remove the hosts file line. Delete `pi5-export*` on anarchy-pizza and
+   `pi5-import*` on pi5: they hold passwords and keys.
+
+## 5. Cut over
+
+Plan for an outage of under an hour. Rehearse first.
+
+1. Sync books (3.1).
+2. Stop the apps on anarchy-pizza (3.2) and leave them stopped.
+3. Stop the apps on pi5 (3.2), then export, transfer and import (3.3 to 3.5).
+   Skip the notification step, so pi5 keeps the real notifications.
+4. Router: forward ports 80 and 443 to `192.168.4.113` instead of `192.168.4.25`.
+   The public IP and DNS records do not change. Do this before
+   starting the apps: they look up `auth.anarchy.pizza` for OIDC as they start.
+5. Remove the DNS override and start pi5's apps (on pi5):
+
+    ```bash
+    kubectl delete -f ~/homelab-docker/k8s/pi5/rehearsal/coredns-custom.yaml
+    kubectl -n kube-system rollout restart deploy/coredns
+    kubectl apply -f ~/homelab-docker/k8s/pi5/root-app.yaml
+    ```
+
+6. Apply the certificate (on pi5). cert-manager reissues it, because the copied
+   one still lists `llm.anarchy.pizza`. The copy keeps serving meanwhile.
+
+    ```bash
+    kubectl apply -f ~/homelab-docker/k8s/pi5/cutover/certificate.yaml
+    kubectl -n traefik get certificate -w
+    ```
+
+7. Move DDNS. Copy `~/update_ddns.sh` to pi5, put the two `export PORKBUN_*`
+   lines in `~/.env` there (`chmod 600`), and move this crontab line. Remove it
+   on anarchy-pizza.
+
+    ```text
+    */10 * * * * . /home/aaron/.env && /home/aaron/update_ddns.sh >> /home/aaron/update_ddns.log 2>&1
+    ```
+
+8. From outside the LAN (phone on mobile data), repeat the checks in step 4.5.
+9. In Vikunja, delete the `vikunja-tagger` webhook from each project.
+
+### Afterwards
+
+- Move the `device-backups` share. On pi5, copy the files to
+  `/mnt/storage/device-backups`, create `sambauser`
+  (`sudo useradd -M -s /usr/sbin/nologin sambauser && sudo smbpasswd -a sambauser`),
+  add this to `/etc/samba/smb.conf`, and restart `smbd`:
+
+    ```ini
+    [device-backups]
+      path = /mnt/storage/device-backups
+      read only = no
+      valid users = sambauser
+      create mask = 0664
+      directory mask = 0775
+    ```
+
+- Move `k8s/pi5/cutover/certificate.yaml` into `k8s/pi5/manifests/` in a PR, so
+  Argo CD owns it.
+- Set up backups. There are none for the app volumes today.
+- anarchy-pizza's cert-manager can no longer renew. Once you are past rollback,
+  stop its k3s.
+
+## 6. Roll back
+
+Anything written on pi5 after the switch is lost unless you copy it back, so
+decide quickly.
+
+1. Router: forward 80 and 443 back to `192.168.4.25`.
+2. Stop pi5 (on pi5): `sudo systemctl disable --now k3s && sudo /usr/local/bin/k3s-killall.sh`
+3. Restore anarchy-pizza (workstation):
+
+    ```bash
+    ssh anarchy-pizza 'kubectl --kubeconfig .kube/config apply -f -' < k8s/argocd/root-app.yaml
+    ```
+
+4. Put the DDNS crontab line back on anarchy-pizza and remove it from pi5.
+5. Check every login.
