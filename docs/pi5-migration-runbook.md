@@ -454,8 +454,73 @@ DNS and the router stay on anarchy-pizza throughout.
 
 Plan for an outage of under an hour. Rehearse first.
 
+The rollback window runs from here until you stop anarchy-pizza's k3s. During
+it, leave anarchy-pizza's apps stopped and its auto-sync off, and do not delete
+its volumes, import anything there or uninstall anything. Rollback starts those
+volumes again as they were at the final copy.
+
+### 5.1 Pause Renovate
+
+Renovate merges minor and patch updates to `main` by itself. Stop that first:
+on the workstation, open a PR that adds this as the first key of
+`renovate.json`, and merge it.
+
+```json
+  "enabled": false,
+```
+
+Leave any open Renovate PR unmerged, and merge nothing else that touches
+`k8s/` until the window ends. pi5 gets no updates during the window either.
+
+### 5.2 Record the cutover commit
+
+Wait a few minutes after that merge. On anarchy-pizza, every app must be
+`Synced` at the newest commit on `main`: the root app shows it under `REV`, the
+others as the second entry of `REVS`.
+
+```bash
+export KUBECONFIG=$HOME/.kube/config
+kubectl -n argocd get applications -o \
+  'custom-columns=NAME:.metadata.name,SYNC:.status.sync.status,REV:.status.sync.revision,REVS:.status.sync.revisions'
+```
+
+Then, on the workstation in a clone of this repo, tag that commit and make the
+rollback branch from it:
+
+```bash
+git fetch origin
+git rev-parse origin/main   # must match what anarchy-pizza showed
+git tag pi5-cutover origin/main
+git worktree add -b rollback/pi5-cutover ../pi5-rollback pi5-cutover
+cd ../pi5-rollback
+sed -i 's|targetRevision: main\b|targetRevision: rollback/pi5-cutover|' \
+  k8s/apps/*/application.yaml k8s/argocd/root-app.yaml
+git grep -n 'targetRevision: main' -- k8s/apps k8s/argocd   # must print nothing
+git commit -am 'Pin anarchy-pizza to the pi5 cutover commit'
+git push origin pi5-cutover rollback/pi5-cutover
+git diff --stat pi5-cutover   # 18 application.yaml files and root-app.yaml
+cd -
+git worktree remove ../pi5-rollback
+```
+
+The branch is needed because pinning the root app alone is not enough: every
+child app reads its values from `main` by name. Do not delete the branch or the
+tag during the window.
+
+### 5.3 Move
+
 1. Sync books (3.1).
-2. Stop the apps on anarchy-pizza (3.2) and leave them stopped.
+2. Stop the apps on anarchy-pizza (3.2) and leave them stopped. Then confirm
+   on the workstation that nothing reached `main` in the meantime; this must
+   print nothing:
+
+    ```bash
+    git fetch origin && git diff --stat pi5-cutover origin/main -- k8s/apps k8s/argocd
+    ```
+
+    If it prints files, the tag is out of date. Start anarchy-pizza again
+    ([step 4.1](#4-rehearse)), delete the tag and branch, both local and on
+    GitHub, and redo 5.2.
 3. Stop the apps on pi5 (3.2), then export, transfer and import (3.3 to 3.5).
    Skip the notification step, so pi5 keeps the real notifications.
 4. Router: forward ports 80 and 443 to `192.168.4.113` instead of `192.168.4.25`.
@@ -508,20 +573,47 @@ Plan for an outage of under an hour. Rehearse first.
   Argo CD owns it.
 - Set up backups. There are none for the app volumes today.
 - anarchy-pizza's cert-manager can no longer renew. Once you are past rollback,
-  stop its k3s.
+  stop its k3s. That ends the rollback window.
+- Then turn Renovate back on: merge a PR that removes `"enabled": false` from
+  `renovate.json`. The `rollback/pi5-cutover` branch can now be deleted.
 
 ## 6. Roll back
 
-Anything written on pi5 after the switch is lost unless you copy it back, so
-decide quickly.
+**Data written on pi5 after the switch does not come back.** anarchy-pizza
+resumes from its own volumes and databases, as they were at the final copy.
+Messages, tasks, passwords and files added since then stay on pi5 only, and
+these steps do not copy them. Anything you need must be exported by hand before
+step 2.
+
+anarchy-pizza runs the app versions of the cutover commit, even if `main` has
+moved, because both the root app and every child read `rollback/pi5-cutover`.
 
 1. Router: forward 80 and 443 back to `192.168.4.25`.
 2. Stop pi5 (on pi5): `sudo systemctl disable --now k3s && sudo /usr/local/bin/k3s-killall.sh`
-3. Restore anarchy-pizza (workstation):
+3. Restore anarchy-pizza from the rollback branch (workstation). Do **not**
+   apply `root-app.yaml` from `main` here.
 
     ```bash
-    ssh anarchy-pizza 'kubectl --kubeconfig .kube/config apply -f -' < k8s/argocd/root-app.yaml
+    git fetch origin
+    git show origin/rollback/pi5-cutover:k8s/argocd/root-app.yaml |
+      ssh anarchy-pizza 'kubectl --kubeconfig .kube/config apply -f -'
     ```
 
-4. Put the DDNS crontab line back on anarchy-pizza and remove it from pi5.
-5. Check every login.
+    This turns auto-sync back on and switches to the branch in one change. The
+    root app then does the same for each child, and they restore the replicas.
+
+4. Run the command from 5.2 again. Every app must be `Synced` at the commit
+   `git rev-parse origin/rollback/pi5-cutover` prints.
+5. Put the DDNS crontab line back on anarchy-pizza and remove it from pi5.
+6. Check every login, and `kubectl get pods -A`. If `crowdsec-agent` is
+   crash-looping, delete its pod
+   ([known fault](architecture_record/2026-08-20-bring-crowdsec-under-gitops.md)).
+
+### Back to `main` afterwards
+
+anarchy-pizza stays on the branch until you move it, so merges to `main` do not
+reach it. When ready, review what it will pick up with
+`git log pi5-cutover..origin/main -- k8s/apps`, apply `k8s/argocd/root-app.yaml`
+from an up-to-date `main` as in [step 4.1](#4-rehearse), and check the apps.
+Only then turn Renovate back on (remove `"enabled": false`) and delete the
+branch and tag.
