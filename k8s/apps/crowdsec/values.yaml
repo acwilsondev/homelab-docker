@@ -1,9 +1,8 @@
 # lapi.secrets (csLapiSecret, registrationToken) intentionally left unset.
-# They already exist in-cluster as the crowdsec-lapi-secrets Secret from the
-# original hand-run `helm install`; the chart reuses them via Helm's
-# lookup() (see application.yaml's ignoreDifferences for why that's safe
-# under Argo CD's selfHeal). Never put live secret values here - this repo
-# is public.
+# The values live only in the crowdsec-lapi-secrets Secret in-cluster; Argo CD
+# is told to keep them on sync (see application.yaml's ignoreDifferences and
+# RespectIgnoreDifferences). Never put live secret values here - this repo is
+# public.
 container_runtime: containerd
 
 agent:
