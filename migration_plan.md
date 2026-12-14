@@ -20,6 +20,7 @@ happened. This file is just the index.
 10. [2026-08-20 — Bring CrowdSec's k3s deployment under GitOps management](docs/architecture_record/2026-08-20-bring-crowdsec-under-gitops.md) — a post-cutover gap found and fixed during a docs pass.
 11. [2026-09-10 — Bring Authelia's server config under GitOps, and loosen session lifetimes](docs/architecture_record/2026-09-10-bring-authelia-config-under-gitops.md) — same drift class as #10: `configuration.yml` was hand-applied and never deployed by git.
 12. [2026-12-13 — Prepare pi5 as the next host](docs/architecture_record/2026-12-13-prepare-pi5-cluster.md) — a second root app for a Raspberry Pi 5, without the local AI apps. Not yet installed.
+13. [2026-12-13 — Stop Argo CD regenerating CrowdSec's LAPI secrets](docs/architecture_record/2026-12-13-keep-crowdsec-lapi-secrets.md) — corrects #10: `ignoreDifferences` alone did not protect them.
 
 Real production incidents (outages, root cause, fix, follow-up) are
 tracked separately under `docs/incidents/`, not here — several of the

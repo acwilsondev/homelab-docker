@@ -24,17 +24,22 @@ spec:
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
-  # The chart falls back to Helm's lookup() to reuse the existing
-  # crowdsec-lapi-secrets Secret when lapi.secrets.* is left unset in
-  # values.yaml (see templates/_helpers.tpl). lookup() is known to behave
-  # inconsistently during Argo CD's diff/selfHeal passes, which could
-  # otherwise regenerate this secret and break the already-registered
-  # Traefik bouncer. Never set the actual secret values in values.yaml
-  # instead (this repo is public) - ignore diffs on this Secret's data
-  # so selfHeal can never touch it.
+      - RespectIgnoreDifferences=true
+  # lapi.secrets.* is unset in values.yaml (this repo is public), so the chart
+  # asks Helm's lookup() for the existing crowdsec-lapi-secrets Secret. Argo CD
+  # renders with `helm template`, where lookup() returns nothing: every render
+  # makes new random values, and a new checksum/lapi-secret on the LAPI pod.
+  # ignoreDifferences only hides these from the diff;
+  # RespectIgnoreDifferences=true (above) also keeps the live values on sync.
+  # A first install has no live values, so it uses the rendered ones.
   ignoreDifferences:
     - group: ""
       kind: Secret
       name: crowdsec-lapi-secrets
       jsonPointers:
         - /data
+    - group: apps
+      kind: Deployment
+      name: crowdsec-lapi
+      jsonPointers:
+        - /spec/template/metadata/annotations/checksum~1lapi-secret
