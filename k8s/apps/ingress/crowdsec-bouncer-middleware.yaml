@@ -11,6 +11,10 @@ spec:
     bouncer:
       enabled: true
       crowdsecMode: live
-      crowdsecLapiScheme: http
+      # LAPI serves TLS (tls in k8s/apps/crowdsec/values.yaml). Its CA lives in
+      # the crowdsec namespace, so the certificate is not verified; the bouncer
+      # still authenticates with its API key.
+      crowdsecLapiScheme: https
+      crowdsecLapiTlsInsecureVerify: true
       crowdsecLapiHost: crowdsec-service.crowdsec.svc.cluster.local:8080
       crowdsecLapiKeyFile: /etc/traefik/crowdsec/BOUNCER_KEY
