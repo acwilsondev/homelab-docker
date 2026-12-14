@@ -15,6 +15,15 @@
       "/^k8s/apps/[^/]+/application\\.yaml$/"
     ]
   },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^scripts/vendor-traefik-plugin\\.sh$/"],
+      "matchStrings": ["VERSION=(?<currentValue>v[^\\s]+)\\nCOMMIT=(?<currentDigest>[a-f0-9]{40})"],
+      "depNameTemplate": "maxlerebourg/crowdsec-bouncer-traefik-plugin",
+      "datasourceTemplate": "github-tags"
+    }
+  ],
   "packageRules": [
     {
       "description": "Auto-merge minor and patch updates.",
@@ -35,6 +44,12 @@
       "matchUpdateTypes": ["digest"],
       "automerge": true,
       "schedule": ["at any time"]
+    },
+    {
+      "description": "The vendored Traefik plugin: Renovate only moves the pin, so a person must regenerate the ConfigMap on the branch.",
+      "matchPackageNames": ["maxlerebourg/crowdsec-bouncer-traefik-plugin"],
+      "automerge": false,
+      "prBodyNotes": ["Before merging: run `sh scripts/vendor-traefik-plugin.sh` on this branch, make `k8s/apps/traefik/values.yaml` match what it prints, and commit. Merging the pin alone changes nothing in the cluster."]
     }
   ]
 }

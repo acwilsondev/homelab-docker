@@ -303,15 +303,15 @@ kubectl -n crowdsec exec deploy/crowdsec-lapi -- cscli bouncers list
 
 ### 1.9 Check the bootstrap (on pi5)
 
-Traefik downloads the bouncer plugin as it starts. If that fails, every route
-returns 404. This must print nothing:
+Traefik loads the bouncer plugin from a ConfigMap as it starts, and exits if it
+cannot. The pod must be `Running` and ready:
 
 ```bash
-kubectl -n traefik logs deploy/traefik | grep 'Plugins are disabled'
+kubectl -n traefik get pods -l app.kubernetes.io/name=traefik
 ```
 
-If it prints a line, run `kubectl -n traefik rollout restart deploy/traefik`
-and check again.
+`ContainerCreating` means the root app has not created the ConfigMap yet.
+`CrashLoopBackOff` means the plugin did not load: read the pod's log.
 
 Authelia crash-looping with LDAP `Invalid Credentials` is expected until
 [step 3](#3-copy-data) copies `lldap-data`. The `authelia` password in

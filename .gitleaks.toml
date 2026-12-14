@@ -25,6 +25,9 @@ regexes = [
   '''change-me''',
   '''your[_-][a-zA-Z0-9_-]*''',
   '''example\.com''',
+  # Go code in the vendored Traefik plugin, not values.
+  '''config\.CrowdsecCapiPassword''',
+  '''strings\.TrimSpace\(lapiKey\)''',
 ]
 # .env.example files are templates with placeholder values only; real
 # secrets live in the gitignored .env files these are copied from.
