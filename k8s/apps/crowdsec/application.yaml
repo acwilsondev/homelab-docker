@@ -13,10 +13,10 @@ spec:
         valueFiles:
           - $values/k8s/apps/crowdsec/values.yaml
     - repoURL: git@github.com:acwilsondev/homelab-docker.git
-      targetRevision: main
+      targetRevision: rollback/pi5-cutover
       ref: values
     - repoURL: git@github.com:acwilsondev/homelab-docker.git
-      targetRevision: main
+      targetRevision: rollback/pi5-cutover
       path: k8s/crowdsec-pki
   destination:
     server: https://kubernetes.default.svc

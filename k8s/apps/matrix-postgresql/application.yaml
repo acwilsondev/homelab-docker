@@ -13,7 +13,7 @@ spec:
         valueFiles:
           - $values/k8s/apps/matrix-postgresql/values.yaml
     - repoURL: git@github.com:acwilsondev/homelab-docker.git
-      targetRevision: main
+      targetRevision: rollback/pi5-cutover
       ref: values
   destination:
     server: https://kubernetes.default.svc

@@ -7,7 +7,7 @@ spec:
   project: default
   source:
     repoURL: git@github.com:acwilsondev/homelab-docker.git
-    targetRevision: main
+    targetRevision: rollback/pi5-cutover
     path: k8s/apps
     directory:
       recurse: true
