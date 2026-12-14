@@ -1,0 +1,39 @@
+# The CA behind CrowdSec's TLS (tls.certManager.issuerRef in
+# k8s/apps/crowdsec/values.yaml). Synced by the crowdsec Application as its own
+# source, so it sits outside k8s/apps, which the root app applies recursively.
+# The chart's own CA has no duration and so lasts 90 days: LAPI reads it, and
+# the agent reads its certificate, only at startup.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: crowdsec-selfsigned
+  namespace: crowdsec
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: crowdsec-ca
+  namespace: crowdsec
+spec:
+  isCA: true
+  commonName: crowdsec-ca
+  secretName: crowdsec-ca
+  duration: 87600h # 10 years
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Never
+  issuerRef:
+    name: crowdsec-selfsigned
+    kind: Issuer
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: crowdsec-ca
+  namespace: crowdsec
+spec:
+  ca:
+    secretName: crowdsec-ca

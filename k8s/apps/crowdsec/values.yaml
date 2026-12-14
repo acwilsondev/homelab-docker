@@ -6,6 +6,13 @@
 container_runtime: containerd
 
 agent:
+  # With client certificates the init container only waits for LAPI. The chart
+  # would use busybox:1.28 for that; this image's `nc -z` is the one already in
+  # use here.
+  wait_for_lapi:
+    image:
+      repository: crowdsecurity/crowdsec
+      tag: v1.8.2
   acquisition:
     - namespace: traefik
       podName: traefik-*
@@ -18,8 +25,69 @@ agent:
       value: "crowdsecurity/traefik crowdsecurity/http-cve Dominic-Wagner/vaultwarden"
 
 lapi:
+  # While TLS is off, the chart's start script deletes api.server.tls from the
+  # config on the volume, these two lists with it, and does not put them back.
+  # Without them LAPI refuses its own agent's certificate and exits.
+  env:
+    - name: AGENTS_ALLOWED_OU
+      value: agent-ou
+    - name: BOUNCERS_ALLOWED_OU
+      value: bouncer-ou
+  # An existing install has LAPI's login and password in this file, on the config
+  # volume. The chart's start script then adds the certificate paths beside them
+  # and never removes them, and CrowdSec refuses to load both: LAPI crash-loops.
+  # A fresh volume has no file yet. A rollback makes a new login by itself.
+  extraInitContainers:
+    - name: drop-password-login
+      image: crowdsecurity/crowdsec:v1.8.2
+      command:
+        - sh
+        - -c
+        - >-
+          f=/etc/crowdsec_data/local_api_credentials.yaml;
+          if [ -f "$f" ]; then sed -i -E '/^(login|password):/d' "$f"; fi
+      volumeMounts:
+        - name: crowdsec-config
+          mountPath: /etc/crowdsec_data
+      resources:
+        requests:
+          cpu: 1m
+          memory: 10Mi
+        limits:
+          memory: 50Mi
+      securityContext:
+        allowPrivilegeEscalation: false
   persistentVolume:
     config:
       size: 100Mi
     data:
       size: 512Mi
+
+# The agent authenticates with a client certificate instead of registering. The
+# chart's password path registers the pod name in an init container, which LAPI
+# refuses when a reboot reruns it in the same pod ("user already exist").
+tls:
+  enabled: true
+  certManager:
+    # k8s/crowdsec-pki/ca.yaml
+    issuerRef:
+      name: crowdsec-ca
+      kind: Issuer
+    # Long-lived because the agent reads its certificate only at startup. Any
+    # restart in the last year picks up the renewed one.
+    duration: 43800h # 5 years
+    renewBefore: 8760h # 1 year
+    # Any annotation: without one the chart renders `secretTemplate: null` on two
+    # Certificates (helm-charts #371).
+    secretTemplate:
+      annotations:
+        app.kubernetes.io/part-of: crowdsec
+
+config:
+  # Replaces the chart's default, which lets any pod holding the registration
+  # token add a validated machine. Nothing registers now.
+  config.yaml.local: |
+    api:
+      server:
+        auto_registration:
+          enabled: false

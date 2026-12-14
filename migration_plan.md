@@ -21,6 +21,7 @@ happened. This file is just the index.
 11. [2026-09-10 — Bring Authelia's server config under GitOps, and loosen session lifetimes](docs/architecture_record/2026-09-10-bring-authelia-config-under-gitops.md) — same drift class as #10: `configuration.yml` was hand-applied and never deployed by git.
 12. [2026-12-13 — Prepare pi5 as the next host](docs/architecture_record/2026-12-13-prepare-pi5-cluster.md) — a second root app for a Raspberry Pi 5, without the local AI apps. Not yet installed.
 13. [2026-12-13 — Stop Argo CD regenerating CrowdSec's LAPI secrets](docs/architecture_record/2026-12-13-keep-crowdsec-lapi-secrets.md) — corrects #10: `ignoreDifferences` alone did not protect them.
+14. [2026-12-14 — Authenticate the CrowdSec agent with a client certificate](docs/architecture_record/2026-12-14-crowdsec-agent-client-certificate.md) — the agent comes back after a reboot.
 
 Real production incidents (outages, root cause, fix, follow-up) are
 tracked separately under `docs/incidents/`, not here — several of the
