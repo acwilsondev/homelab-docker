@@ -8,6 +8,29 @@
 
 deployment:
   replicas: 1
+  # The CrowdSec bouncer plugin's source, loaded from disk below. A new plugin
+  # version means a new ConfigMap name, so the pod is replaced. See
+  # scripts/vendor-traefik-plugin.sh.
+  additionalVolumes:
+    - name: plugin-bouncer
+      configMap:
+        name: traefik-plugin-bouncer-v1.7.1
+        items:
+          - {key: .traefik.yml, path: .traefik.yml}
+          - {key: LICENSE, path: LICENSE}
+          - {key: bouncer.go, path: bouncer.go}
+          - {key: go.mod, path: go.mod}
+          - {key: pkg__cache__cache.go, path: pkg/cache/cache.go}
+          - {key: pkg__captcha__captcha.go, path: pkg/captcha/captcha.go}
+          - {key: pkg__configuration__configuration.go, path: pkg/configuration/configuration.go}
+          - {key: pkg__ip__ip.go, path: pkg/ip/ip.go}
+          - {key: pkg__logger__logger.go, path: pkg/logger/logger.go}
+          - {key: vendor__github.com__leprosus__golang-ttl-map__License.md, path: vendor/github.com/leprosus/golang-ttl-map/License.md}
+          - {key: vendor__github.com__leprosus__golang-ttl-map__map.go, path: vendor/github.com/leprosus/golang-ttl-map/map.go}
+          - {key: vendor__github.com__maxlerebourg__simpleredis__LICENSE, path: vendor/github.com/maxlerebourg/simpleredis/LICENSE}
+          - {key: vendor__github.com__maxlerebourg__simpleredis__simpleredis.go, path: vendor/github.com/maxlerebourg/simpleredis/simpleredis.go}
+          - {key: vendor__modules.txt, path: vendor/modules.txt}
+          - {key: version.go, path: version.go}
 
 # hostPorts 80/443 can only be held by one pod on this single node, so a
 # RollingUpdate leaves the replacement Pending forever. Recreate stops the
@@ -53,11 +76,18 @@ providers:
     # that to resolve, even though every real app route uses IngressRoute.
     enabled: true
 
+# The plugin is loaded from disk, so a start does not depend on
+# plugins.traefik.io or on the network being up.
 experimental:
-  plugins:
+  # Without its plugin Traefik disables every route but stays "healthy". Exit
+  # instead, so the failure shows and kubelet retries.
+  abortOnPluginFailure: true
+  localPlugins:
     bouncer:
       moduleName: "github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin"
-      version: "v1.7.1"
+      type: localPath
+      volumeName: plugin-bouncer
+      mountPath: /plugins-local/src/github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin
 
 # Mounts the CrowdSec bouncer LAPI key (applied directly to the cluster
 # as a Secret, never committed) as a file, referenced via
