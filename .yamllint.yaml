@@ -7,3 +7,7 @@ rules:
   document-start: disable
   # Windows checkouts use CRLF; CI (Linux) is the source of truth here.
   new-lines: disable
+  trailing-spaces:
+    # Vendored plugin source, kept byte for byte.
+    ignore: |
+      k8s/apps/traefik/plugin-configmap.yaml

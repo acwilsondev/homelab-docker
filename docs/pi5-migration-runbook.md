@@ -110,6 +110,29 @@ sudo swapon /mnt/storage/cluster/swapfile
 
 The inotify values match anarchy-pizza; the stock ones crash the CrowdSec agent.
 
+pi5 is on Wi-Fi, so turn power saving off, now and at every boot:
+
+```bash
+sudo apt-get install -y iw
+sudo tee /etc/systemd/system/wifi-powersave-off.service <<'UNIT'
+[Unit]
+Description=Turn off Wi-Fi power saving on wlan0
+BindsTo=sys-subsystem-net-devices-wlan0.device
+After=sys-subsystem-net-devices-wlan0.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/iw dev wlan0 set power_save off
+
+[Install]
+WantedBy=sys-subsystem-net-devices-wlan0.device
+UNIT
+sudo systemctl daemon-reload
+sudo systemctl enable --now wifi-powersave-off
+iw dev wlan0 get power_save   # Power save: off
+```
+
 ### 1.2 AppArmor profile for containerd (on pi5)
 
 Ubuntu 26.04 makes containerd's default profile refuse signals between
