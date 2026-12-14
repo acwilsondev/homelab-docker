@@ -18,3 +18,8 @@ nothing here is applied by hand once the root app is bootstrapped.
 Rollout order, blockers, and the reasoning behind the toolchain choices
 live in `migration_plan.md`, not here — this file only documents the
 directory layout.
+
+- `pi5/` — the planned Raspberry Pi 5 cluster. `pi5/root-app.yaml` reuses
+  `apps/` with exclusions, `pi5/manifests/` replaces what is excluded, and
+  `pi5/rehearsal/` and `pi5/cutover/` are applied by hand. Never apply any of
+  it on the current host. See `../docs/pi5-migration-runbook.md`.

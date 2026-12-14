@@ -1,0 +1,20 @@
+# Rehearsal only: apply by hand on pi5, delete at cutover.
+# Public DNS still points at anarchy-pizza, so without this pi5's own pods
+# (Vikunja, Homarr, Synapse calling auth.anarchy.pizza for OIDC, Uptime Kuma
+# monitors) would talk to anarchy-pizza. The address is pi5's LAN address.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns-custom
+  namespace: kube-system
+data:
+  anarchy-pizza.server: |
+    anarchy.pizza:53 {
+        errors
+        template IN A {
+            answer "{{ .Name }} 30 IN A 192.168.4.113"
+        }
+        template ANY ANY {
+            rcode NOERROR
+        }
+    }
