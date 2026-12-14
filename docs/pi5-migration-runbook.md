@@ -1,8 +1,8 @@
 # pi5 migration runbook
 
 Moves the cluster from `anarchy-pizza` (x86) to `pi5` (Raspberry Pi 5, arm64,
-Ubuntu 26.04). Written 2026-12-13 from a read-only look at both hosts. **None
-of these commands have been run yet.** Treat the first rehearsal as their test.
+Ubuntu 26.04). Written 2026-12-13. Section 1 has been run on pi5; **the later
+sections have not.** Treat the first rehearsal as their test.
 
 Order: [bootstrap](#1-bootstrap-pi5), [copy data](#3-copy-data),
 [rehearse](#4-rehearse), [cut over](#5-cut-over), and if needed
@@ -110,20 +110,42 @@ sudo swapon /mnt/storage/cluster/swapfile
 
 The inotify values match anarchy-pizza; the stock ones crash the CrowdSec agent.
 
-### 1.2 k3s, gated on the disk (on pi5)
+### 1.2 AppArmor profile for containerd (on pi5)
 
-Write the gate before installing, so k3s never starts without it.
+Ubuntu 26.04 makes containerd's default profile refuse signals between
+containers: Postgres never starts (`gosu` spins) and
+`journalctl -k | grep 'DENIED.*signal'` shows denials. Load the fixed profile
+before k3s first starts:
+
+```bash
+git clone https://github.com/acwilsondev/homelab-docker.git ~/homelab-docker
+sudo install -m 644 ~/homelab-docker/k8s/pi5/host/cri-containerd.apparmor.d /etc/apparmor.d/
+sudo apparmor_parser -Kr /etc/apparmor.d/cri-containerd.apparmor.d
+```
+
+Once k3s ships a containerd with
+[containerd/containerd#14487](https://github.com/containerd/containerd/pull/14487),
+delete `/etc/apparmor.d/cri-containerd.apparmor.d` and reboot. v1.36.3+k3s1 does
+not have it.
+
+### 1.3 k3s, gated on the disk (on pi5)
+
+Write the gate before installing, so k3s never starts without it. The
+`config.yaml` makes later `kubectl` and `sudo k3s kubectl` calls use the data
+directory on the disk; without it they unpack k3s onto the SD card.
 
 ```bash
 sudo mkdir -p /etc/systemd/system/k3s.service.d
 printf '[Unit]\nRequiresMountsFor=/mnt/storage\nAssertPathIsMountPoint=/mnt/storage\n' |
   sudo tee /etc/systemd/system/k3s.service.d/10-require-storage.conf
 
+sudo mkdir -p /etc/rancher/k3s
+echo 'data-dir: /mnt/storage/cluster/k3s' | sudo tee /etc/rancher/k3s/config.yaml
+
 curl -sfL https://get.k3s.io |
   INSTALL_K3S_VERSION='v1.36.3+k3s1' INSTALL_K3S_SKIP_START=true sh -s - server \
     --disable traefik \
     --disable servicelb \
-    --data-dir /mnt/storage/cluster/k3s \
     --default-local-storage-path /mnt/storage/cluster/volumes
 
 sudo systemctl daemon-reload
@@ -144,7 +166,7 @@ Plug the disk back in and reboot.
 The disk is mounted with `nofail` and a 15 s device timeout. If it is slow to
 appear at boot, k3s stays down until `sudo systemctl start k3s`.
 
-### 1.3 Namespaces, CRDs, cert-manager, Tailscale, Argo CD (on pi5)
+### 1.4 Namespaces, CRDs, cert-manager, Tailscale, Argo CD (on pi5)
 
 The root app holds Traefik objects for many namespaces. On an empty cluster its
 first sync fails without the namespaces and CRDs, so create both first.
@@ -160,8 +182,6 @@ sudo install linux-arm64/helm /usr/local/bin/helm
 ```
 
 ```bash
-git clone https://github.com/acwilsondev/homelab-docker.git ~/homelab-docker
-
 for ns in argocd cert-manager tailscale traefik authelia calibre-web crowdsec \
   dozzle freshrss homarr lldap matrix searxng uptime-kuma vaultwarden vikunja; do
   kubectl create namespace "$ns"
@@ -197,7 +217,7 @@ spec:
 EOF
 ```
 
-### 1.4 Copy the secrets (workstation)
+### 1.5 Copy the secrets (workstation)
 
 Objects go straight from one cluster to the other. Nothing is printed or written
 to disk.
@@ -227,7 +247,7 @@ copy configmap lldap lldap-bootstrap-groups
 Stripping the metadata matters: a copied Argo CD tracking annotation would let
 Argo CD prune the signing key.
 
-### 1.5 Tailscale operator (on pi5)
+### 1.6 Tailscale operator (on pi5)
 
 It reads the copied `operator-oauth` secret. The hostname keeps it from colliding
 with anarchy-pizza's operator.
@@ -238,7 +258,7 @@ helm install tailscale-operator tailscale-operator \
   -n tailscale --set operatorConfig.hostname=tailscale-operator-pi5
 ```
 
-### 1.6 Repository key and root app
+### 1.7 Repository key and root app
 
 On the workstation, make a new read-only deploy key:
 
@@ -269,7 +289,7 @@ kubectl -n argocd get applications -w
 Traefik may show `Progressing`, as on anarchy-pizza: nothing gives its
 `LoadBalancer` service an address.
 
-### 1.7 Register the CrowdSec bouncer (on pi5)
+### 1.8 Register the CrowdSec bouncer (on pi5)
 
 Do this as soon as `crowdsec-lapi` is ready. pi5 has a fresh CrowdSec database,
 and until the key is registered the bouncer blocks every request.
@@ -279,6 +299,35 @@ kubectl -n crowdsec rollout status deploy/crowdsec-lapi
 kubectl -n crowdsec exec deploy/crowdsec-lapi -- cscli bouncers add traefik --key \
   "$(kubectl -n traefik get secret crowdsec-bouncer-key -o jsonpath='{.data.BOUNCER_KEY}' | base64 -d)" >/dev/null
 kubectl -n crowdsec exec deploy/crowdsec-lapi -- cscli bouncers list
+```
+
+### 1.9 Check the bootstrap (on pi5)
+
+Traefik downloads the bouncer plugin as it starts. If that fails, every route
+returns 404. This must print nothing:
+
+```bash
+kubectl -n traefik logs deploy/traefik | grep 'Plugins are disabled'
+```
+
+If it prints a line, run `kubectl -n traefik rollout restart deploy/traefik`
+and check again.
+
+Authelia crash-looping with LDAP `Invalid Credentials` is expected until
+[step 3](#3-copy-data) copies `lldap-data`. The `authelia` password in
+`lldap-bootstrap-users` differs from the one in `authelia-secrets`, so
+bootstrapping LLDAP is not enough. To check Authelia without the data,
+bootstrap, then set that user's password from the secret (step 3 overwrites
+both):
+
+```bash
+kubectl -n lldap exec deploy/lldap -- /app/bootstrap.sh
+kubectl -n authelia get secret authelia-secrets \
+  -o jsonpath='{.data.AUTHELIA_AUTHENTICATION_BACKEND_LDAP_PASSWORD}' | base64 -d |
+  kubectl -n lldap exec -i deploy/lldap -- sh -c 'LLDAP_USER_PASSWORD="$(cat)" /app/lldap_set_password \
+    --base-url http://localhost:17170 --username authelia \
+    --admin-username "$LLDAP_ADMIN_USERNAME" --admin-password "$LLDAP_ADMIN_PASSWORD"'
+kubectl -n authelia rollout restart deploy/authelia
 ```
 
 ## 2. Data that moves
@@ -362,10 +411,14 @@ sudo bash ~/pi5-export.sh
 
 ### 3.4 Transfer (workstation)
 
+The copy is staged on pi5's USB disk, not the SD card.
+
 ```bash
 set -o pipefail
+ssh pi5 'd=/mnt/storage/cluster/import
+  sudo rm -rf $d && sudo install -d -m 700 -o aaron -g aaron $d'
 ssh anarchy-pizza 'tar -C pi5-export -cf - .' |
-  ssh pi5 'umask 077; rm -rf pi5-import; mkdir pi5-import; tar -C pi5-import -xf -'
+  ssh pi5 'umask 077; tar -C /mnt/storage/cluster/import --no-overwrite-dir -xf -'
 ```
 
 ### 3.5 Import (on pi5, after stopping its apps as in 3.2)
@@ -377,7 +430,7 @@ cat > ~/pi5-import.sh <<'EOF'
 #!/bin/bash
 set -euo pipefail
 [ "$(hostname)" = pi5 ] || { echo "run on pi5 only"; exit 1; }
-in=/home/aaron/pi5-import
+in=/mnt/storage/cluster/import
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 for t in "$in"/*.tar; do
   c=$(basename "$t" .tar)
@@ -448,7 +501,8 @@ DNS and the router stay on anarchy-pizza throughout.
     `crowdsec-lapi` pod.
 
 6. Remove the hosts file line. Delete `pi5-export*` on anarchy-pizza and
-   `pi5-import*` on pi5: they hold passwords and keys.
+   `/mnt/storage/cluster/import` on pi5 (with `sudo rm -rf`): they hold
+   passwords and keys.
 
 ## 5. Cut over
 
