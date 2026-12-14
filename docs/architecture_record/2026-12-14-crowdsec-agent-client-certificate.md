@@ -42,23 +42,40 @@ Not used:
 - The agent's machine name is now `CrowdSec Agent@<pod IP>`, so each new pod IP
   leaves an entry behind. `cscli machines prune` clears them.
 
-## One manual step on an existing install
+## Upgrading an existing install
 
-LAPI's own `local_api_credentials.yaml` is on a volume and keeps its login and
-password next to the new certificate paths. LAPI serves normally, but `cscli`
-commands that call the API (`decisions`, `alerts`, `lapi status`) fail with
-`mutually exclusive` until they are removed:
+The first version of this change took pi5 down: LAPI crash-looped and, with the
+bouncer failing closed, every app answered 403. Restoring `main` recovered it.
+Two things on LAPI's config volume caused it, neither present on a fresh install:
 
-```bash
-kubectl exec -n crowdsec deploy/crowdsec-lapi -- \
-  sed -i -E '/^(login|password):/d' /etc/crowdsec/local_api_credentials.yaml
-```
+- `local_api_credentials.yaml` keeps LAPI's login and password. With client
+  certificates on, the chart's start script adds the certificate paths beside
+  them and never removes them, and CrowdSec refuses both: `user/password
+  authentication and TLS authentication are mutually exclusive`. The LAPI pod
+  runs a log processor too (the script ignores `DISABLE_AGENT`), so this stops
+  LAPI, not only `cscli`.
+- While TLS is off, the same script deletes `api.server.tls` from `config.yaml`,
+  the image's `agents_allowed_ou` and `bouncers_allowed_ou` with it, and never
+  puts them back. LAPI then refuses its own agent's certificate: `client
+  certificate OU [agent-ou] doesn't match expected OU []`.
+
+So `lapi.extraInitContainers` removes the login and password, and `lapi.env`
+sets `AGENTS_ALLOWED_OU` and `BOUNCERS_ALLOWED_OU`. No manual step. The init
+container is a one-line `sed`, the one patch here that no setting replaces.
 
 ## How it was checked
 
-`helm template` of chart 0.24.3, and a local run of the CrowdSec 1.8.2 and
-Traefik 3.7.14 Windows builds with bouncer plugin v1.7.1: the old register
-call failed with the 403, a certificate login worked repeatedly and across a
-LAPI restart, a certificate from another CA or OU was refused, and the bouncer
-allowed and banned over HTTPS. Not checked before merge: a sync on a cluster,
-cert-manager issuing the certificates, and a real reboot.
+`helm template` of chart 0.24.3, then the `crowdsecurity/crowdsec:v1.8.2` Linux
+image (amd64) in a throwaway WSL distro. Each pod's init containers, commands,
+env and mounts came from the rendered manifests, with volumes kept between runs
+and certificates made with `openssl`. It reproduced the `user already exist` and
+`mutually exclusive` failures, then passed: upgrade from a `main` install, with
+and without the failed first attempt in between, reboots, rollback, a second
+upgrade, and a fresh install.
+
+The first version was checked with Windows builds and LAPI started with
+`-no-cs`, which the pod never passes, so it missed both faults.
+
+Not checked before merge: an Argo CD sync, cert-manager and kubelet, the
+Traefik bouncer against the Linux image (it passed against the Windows one),
+and a real reboot.

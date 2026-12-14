@@ -25,6 +25,38 @@ agent:
       value: "crowdsecurity/traefik crowdsecurity/http-cve Dominic-Wagner/vaultwarden"
 
 lapi:
+  # While TLS is off, the chart's start script deletes api.server.tls from the
+  # config on the volume, these two lists with it, and does not put them back.
+  # Without them LAPI refuses its own agent's certificate and exits.
+  env:
+    - name: AGENTS_ALLOWED_OU
+      value: agent-ou
+    - name: BOUNCERS_ALLOWED_OU
+      value: bouncer-ou
+  # An existing install has LAPI's login and password in this file, on the config
+  # volume. The chart's start script then adds the certificate paths beside them
+  # and never removes them, and CrowdSec refuses to load both: LAPI crash-loops.
+  # A fresh volume has no file yet. A rollback makes a new login by itself.
+  extraInitContainers:
+    - name: drop-password-login
+      image: crowdsecurity/crowdsec:v1.8.2
+      command:
+        - sh
+        - -c
+        - >-
+          f=/etc/crowdsec_data/local_api_credentials.yaml;
+          if [ -f "$f" ]; then sed -i -E '/^(login|password):/d' "$f"; fi
+      volumeMounts:
+        - name: crowdsec-config
+          mountPath: /etc/crowdsec_data
+      resources:
+        requests:
+          cpu: 1m
+          memory: 10Mi
+        limits:
+          memory: 50Mi
+      securityContext:
+        allowPrivilegeEscalation: false
   persistentVolume:
     config:
       size: 100Mi
