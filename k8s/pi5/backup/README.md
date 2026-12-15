@@ -94,3 +94,43 @@ a push monitor in Uptime Kuma is the next step.
   `integrity_check`. The run warns, and checks that the copy is a whole SQLite
   file instead. Any other check failure stops the run.
 - A new Postgres: add `<namespace>/<deployment>` to `POSTGRES`.
+
+## Off-site copy (weekly)
+
+Every Sunday at 04:30 `pi5-offsite.sh` copies the **newest** `pi5` snapshot of
+the local repository into a restic repository in a Google Cloud Storage bucket
+(Coldline), at `gs:<bucket>:/pi5`. That is the third copy, the one that
+survives the house. It uses the same password file as the local repository.
+
+| File | Installed to |
+|---|---|
+| `pi5-offsite.sh` | `/usr/local/sbin/pi5-offsite.sh` |
+| `pi5-offsite.service`, `pi5-offsite.timer` | `/etc/systemd/system/`. Sundays at 04:30, after `pi5-backup.service` |
+
+- The bucket and project names are not in git. They are read from
+  `/etc/pi5-backup/offsite.env`, and the Google key from
+  `/root/.config/pi5-backup/gcs-key.json`. The script refuses to run without
+  either. Setup is in [section 8 of the runbook](../../../docs/pi5-migration-runbook.md#8-off-site-backup).
+- It takes the same lock as `pi5-backup.sh`, waiting up to 4 hours, so a copy
+  never overlaps a backup (and a long copy delays that night's backup: the
+  nightly run fails with "another backup or check is still running" and tries
+  again the next night).
+- The key can **add and read, not delete or overwrite** (only lock files under
+  `pi5/locks/` can be deleted). So the script never runs `forget`, `prune`,
+  `rebuild-index`, `restore` or `check --read-data`: Coldline bills reads and
+  early deletes. Old snapshots stay in the bucket until you prune by hand, see
+  the [off-site restore guide](../../../docs/pi5-offsite-restore.md#4-prune-old-snapshots-by-hand).
+- The first run uploads everything (about 45 GiB), limited to
+  `OFFSITE_LIMIT_KIBS` (default 3000 KiB/s) so Wi-Fi stays usable: it takes
+  hours. After that only new data goes up.
+- A remote repository that does not exist is created with the local one's
+  chunker parameters; an existing one is never re-initialised.
+- On success it writes `/mnt/storage/backups/offsite-last-success`. restic's
+  cache and temp files stay on the data disk (`cache-offsite`, `tmp`).
+
+```bash
+systemctl list-timers 'pi5-offsite*'
+journalctl -u pi5-offsite.service -n 50 --no-pager
+sudo cat /mnt/storage/backups/offsite-last-success
+sudo systemctl start --no-block pi5-offsite.service    # run now
+```

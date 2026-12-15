@@ -1,0 +1,9 @@
+[Unit]
+Description=Copy the pi5 backup off site every Sunday at 04:30
+
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Copy the newest pi5 restic snapshot to Google Cloud Storage
+RequiresMountsFor=/mnt/storage
+Wants=network-online.target
+After=network-online.target pi5-backup.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pi5-offsite.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=24h
