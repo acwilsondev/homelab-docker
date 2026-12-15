@@ -1,0 +1,11 @@
+[Unit]
+Description=Nightly restic backup of /mnt/storage
+RequiresMountsFor=/mnt/storage
+After=k3s.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pi5-backup.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=12h
