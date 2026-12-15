@@ -1,0 +1,10 @@
+[Unit]
+Description=Verify a 5% sample of the restic backup data
+RequiresMountsFor=/mnt/storage
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pi5-backup.sh check
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=12h

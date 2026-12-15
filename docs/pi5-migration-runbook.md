@@ -6,7 +6,7 @@ sections have not.** Treat the first rehearsal as their test.
 
 Order: [bootstrap](#1-bootstrap-pi5), [copy data](#3-copy-data),
 [rehearse](#4-rehearse), [cut over](#5-cut-over), and if needed
-[roll back](#6-roll-back).
+[roll back](#6-roll-back). [Backups](#7-backups) are set up on pi5 once it is running.
 
 Each command block says where it runs. "Workstation" means a bash shell on a
 third computer that can `ssh anarchy-pizza` and `ssh pi5`. Merge the pi5 files
@@ -648,7 +648,7 @@ tag during the window.
 
 - Move `k8s/pi5/cutover/certificate.yaml` into `k8s/pi5/manifests/` in a PR, so
   Argo CD owns it.
-- Set up backups. There are none for the app volumes today.
+- Set up backups, as in [section 7](#7-backups). There are none for the app volumes until then.
 - anarchy-pizza's cert-manager can no longer renew. Once you are past rollback,
   stop its k3s. That ends the rollback window.
 - Then turn Renovate back on: merge a PR that removes `"enabled": false` from
@@ -694,3 +694,63 @@ reach it. When ready, review what it will pick up with
 from an up-to-date `main` as in [step 4.1](#4-rehearse), and check the apps.
 Only then turn Renovate back on (remove `"enabled": false`) and delete the
 branch and tag.
+
+## 7. Backups
+
+A nightly restic backup to the same disk: 7 daily, 4 weekly and 6 monthly
+restore points, deduplicated, with no app downtime. It is not managed by Argo
+CD, because it needs the host disk, so install it by hand on a fresh pi5. What
+it does is in [`k8s/pi5/backup/README.md`](../k8s/pi5/backup/README.md); how to
+get data back is in the [restore guide](pi5-backup-restore.md).
+
+It protects against deleted files, bad upgrades and corrupted data. It does not
+protect against the disk failing: a copy elsewhere is a later step.
+
+Install it after the apps have synced, so that the volumes exist. Take the
+files from a checkout of `main` on pi5 (`git clone` or `git pull` there). Do not
+copy them from a Windows checkout: its CRLF line endings make the script fail
+with `No such file or directory`.
+
+```bash
+sudo apt-get install -y sqlite3 restic
+mountpoint /mnt/storage   # must succeed before going on
+
+cd k8s/pi5/backup
+sudo install -m 755 pi5-backup.sh /usr/local/sbin/pi5-backup.sh
+sudo install -m 644 pi5-backup.service pi5-backup.timer \
+  pi5-backup-check.service pi5-backup-check.timer /etc/systemd/system/
+
+# The repository password. Made once; an existing file is kept.
+sudo sh -c 'umask 077; [ -s /root/.restic-password ] || openssl rand -base64 32 > /root/.restic-password'
+sudo chmod 600 /root/.restic-password
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now pi5-backup.timer pi5-backup-check.timer
+systemctl list-timers 'pi5-backup*'
+```
+
+**Now copy the password into your password manager**
+(`sudo cat /root/.restic-password`). It is the only key to the backups, and it
+sits on the same disk as them. On a rebuilt pi5, put the saved password back in
+that file instead of generating a new one, or the existing repository cannot be
+opened.
+
+Run the first backup now rather than waiting for 03:00. It copies about 50 GB
+and takes a while (an hour or more on a USB disk), and the apps stay up:
+
+```bash
+sudo systemctl start --no-block pi5-backup.service
+journalctl -fu pi5-backup.service     # Ctrl-C leaves it running
+```
+
+It ends with `pi5-backup: done`. The nightly runs only read what changed.
+Then check it:
+
+```bash
+sudo cat /mnt/storage/backups/last-success
+sudo -i env RESTIC_REPOSITORY=/mnt/storage/backups/restic RESTIC_PASSWORD_FILE=/root/.restic-password \
+  RESTIC_CACHE_DIR=/mnt/storage/backups/cache restic snapshots
+```
+
+Then try a restore into a scratch folder ([restore guide](pi5-backup-restore.md))
+before you rely on it.
