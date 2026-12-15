@@ -1,0 +1,4 @@
+# Scripts and systemd units run on Linux: a CRLF checkout breaks them
+# ("No such file or directory" on the shebang line).
+*.sh text eol=lf
+k8s/pi5/backup/* text eol=lf

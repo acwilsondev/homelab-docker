@@ -106,6 +106,34 @@ is_skipped() {
   return 1
 }
 
+# A copy must pass PRAGMA integrity_check. The exception is a database with a
+# virtual table the stock sqlite3 CLI cannot load (Calibre's FTS tables use a
+# "calibre" tokenizer): integrity_check then errors out, so only check that the
+# copy is a whole, readable SQLite file. Any other failure is fatal.
+verify_sqlite_copy() {
+  local src=$1 dest=$2 out pages psize src_size dest_size
+  out=$(sqlite3 "$dest" 'PRAGMA integrity_check;' 2>&1) || true
+  [ "$out" = ok ] && return 0
+  case $out in
+    *"no such tokenizer"* | *"no such module"*)
+      echo "pi5-backup: WARNING: cannot run integrity_check on $src ($out); checking the copy's page count and size instead" >&2
+      pages=$(sqlite3 "$dest" 'PRAGMA page_count;' 2>&1) || die "copy of $src is unreadable: $pages"
+      psize=$(sqlite3 "$dest" 'PRAGMA page_size;' 2>&1) || die "copy of $src is unreadable: $psize"
+      sqlite3 "$dest" 'PRAGMA schema_version;' >/dev/null 2>&1 || die "copy of $src has no readable schema"
+      case $pages$psize in *[!0-9]*) die "copy of $src is not a SQLite file: $pages / $psize" ;; esac
+      src_size=$(stat -c %s "$src")
+      dest_size=$(stat -c %s "$dest")
+      [ "$pages" -gt 0 ] && [ "$dest_size" -eq $((pages * psize)) ] ||
+        die "copy of $src is truncated or damaged ($dest_size bytes, $pages pages of $psize)"
+      # The copy includes the WAL, so it can be larger than the main file but
+      # not much smaller.
+      [ "$dest_size" -ge "$src_size" ] ||
+        die "copy of $src ($dest_size bytes) is smaller than the original ($src_size bytes)"
+      ;;
+    *) die "backup of $src failed its integrity check: $out" ;;
+  esac
+}
+
 # Copy every SQLite file under $1 into staging/sqlite/$2/ and leave the live
 # file (and its -wal/-shm/-journal) out of the file backup.
 backup_sqlite_under() {
@@ -122,8 +150,7 @@ backup_sqlite_under() {
     install -d -m 700 "$(dirname "$dest")"
     sqlite3 -bail -cmd '.timeout 60000' "$f" ".backup '$dest'" ||
       die "sqlite3 .backup failed for $f"
-    [ "$(sqlite3 "$dest" 'PRAGMA integrity_check;')" = ok ] ||
-      die "backup of $f failed its integrity check"
+    verify_sqlite_copy "$f" "$dest"
     chown --reference="$f" "$dest"
     chmod --reference="$f" "$dest"
     for suffix in '' -wal -shm -journal; do exclude "$f$suffix"; done

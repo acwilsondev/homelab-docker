@@ -706,8 +706,10 @@ get data back is in the [restore guide](pi5-backup-restore.md).
 It protects against deleted files, bad upgrades and corrupted data. It does not
 protect against the disk failing: a copy elsewhere is a later step.
 
-Install it after the apps have synced, so that the volumes exist. From a
-checkout of `main` on pi5 (or copy the five files in `k8s/pi5/backup/` there):
+Install it after the apps have synced, so that the volumes exist. Take the
+files from a checkout of `main` on pi5 (`git clone` or `git pull` there). Do not
+copy them from a Windows checkout: its CRLF line endings make the script fail
+with `No such file or directory`.
 
 ```bash
 sudo apt-get install -y sqlite3 restic

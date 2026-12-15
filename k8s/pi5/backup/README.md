@@ -89,4 +89,8 @@ a push monitor in Uptime Kuma is the next step.
   copied by the header scan.
 - A new volume you do **not** want (a cache): add its `<namespace>_<claim>` to
   `SKIP_VOLUMES` in `pi5-backup.sh`.
+- A database whose virtual table the stock `sqlite3` cannot load (Calibre's
+  full-text tables: `no such tokenizer`) cannot be checked with
+  `integrity_check`. The run warns, and checks that the copy is a whole SQLite
+  file instead. Any other check failure stops the run.
 - A new Postgres: add `<namespace>/<deployment>` to `POSTGRES`.
