@@ -23,6 +23,7 @@ happened. This file is just the index.
 13. [2026-12-13 — Stop Argo CD regenerating CrowdSec's LAPI secrets](docs/architecture_record/2026-12-13-keep-crowdsec-lapi-secrets.md) — corrects #10: `ignoreDifferences` alone did not protect them.
 14. [2026-12-14 — Authenticate the CrowdSec agent with a client certificate](docs/architecture_record/2026-12-14-crowdsec-agent-client-certificate.md) — the agent comes back after a reboot.
 15. [2026-12-14 — Load the CrowdSec bouncer plugin from disk](docs/architecture_record/2026-12-14-vendor-traefik-bouncer-plugin.md) — a late network at boot no longer disables every route.
+16. [2026-12-16 — Let Argo CD on pi5 manage the certificate](docs/architecture_record/2026-12-16-sync-pi5-certificate.md) — replaces the hand apply from #12.
 
 Real production incidents (outages, root cause, fix, follow-up) are
 tracked separately under `docs/incidents/`, not here — several of the

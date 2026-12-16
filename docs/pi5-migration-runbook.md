@@ -18,13 +18,13 @@ into `main` first, because Argo CD on pi5 reads `main`.
 |---|---|
 | Root app | `k8s/pi5/root-app.yaml`: shares `k8s/apps/`, leaves out `webui` and `vikunja-tagger` |
 | Tailscale names | `argocd-pi5`, `lldap-pi5`, `tailscale-operator-pi5` |
-| Certificate | No `llm.anarchy.pizza`. Applied by hand at cutover, not synced |
+| Certificate | No `llm.anarchy.pizza`. Synced by Argo CD, but left out until the router points at pi5 |
 | Cluster data | 11 TB USB disk under `/mnt/storage/cluster`, outside the Samba share |
 
 **Never apply `k8s/pi5/` on anarchy-pizza.** Its root app has the same name and
 would prune the excluded apps there.
 
-`k8s/pi5/manifests/header-auth-apps.yaml` and `k8s/pi5/cutover/certificate.yaml`
+`k8s/pi5/manifests/header-auth-apps.yaml` and `k8s/pi5/manifests/certificate.yaml`
 are copies of files in `k8s/apps/ingress/` minus the AI entries. A new route or
 domain added there has to be added to the copy too.
 
@@ -305,9 +305,28 @@ shred -u pi5-deploy
 
 kubectl apply -f ~/homelab-docker/k8s/pi5/rehearsal/coredns-custom.yaml
 kubectl -n kube-system rollout restart deploy/coredns
-kubectl apply -f ~/homelab-docker/k8s/pi5/root-app.yaml
-kubectl -n argocd get applications -w
 ```
+
+Then apply the root app **without the certificate**. A plain apply of
+`root-app.yaml` creates the Certificate at the first sync; while the router does
+not forward 80 and 443 to this pi5, HTTP-01 fails and counts against Let's
+Encrypt limits. This adds an exclude to the applied copy only:
+
+```bash
+kubectl patch --local -f ~/homelab-docker/k8s/pi5/root-app.yaml --type=json \
+  -p '[{"op":"add","path":"/spec/sources/1/directory","value":{"exclude":"certificate.yaml"}}]' \
+  -o yaml | kubectl apply -f -
+```
+
+```bash
+kubectl -n argocd get applications -w
+kubectl -n traefik get certificate   # must show none
+```
+
+The exclude stays until a plain `kubectl apply -f` of `root-app.yaml`
+([step 5.3](#53-move)). Do not run that before the router points here. If it
+already does (rebuilding the live pi5), apply `root-app.yaml` as it is instead,
+and skip the certificate check.
 
 Traefik may show `Progressing`, as on anarchy-pizza: nothing gives its
 `LoadBalancer` service an address.
@@ -501,7 +520,16 @@ DNS and the router stay on anarchy-pizza throughout.
     EOF
     ```
 
-3. Start pi5's apps: `kubectl apply -f ~/homelab-docker/k8s/pi5/root-app.yaml`.
+3. Start pi5's apps (on pi5), still without the certificate. The router points
+   at anarchy-pizza, so do not apply `root-app.yaml` as it is
+   ([step 1.7](#17-repository-key-and-root-app)). pi5 serves the copied
+   `anarchy-pizza-tls` secret meanwhile.
+
+    ```bash
+    kubectl patch --local -f ~/homelab-docker/k8s/pi5/root-app.yaml --type=json \
+      -p '[{"op":"add","path":"/spec/sources/1/directory","value":{"exclude":"certificate.yaml"}}]' \
+      -o yaml | kubectl apply -f -
+    ```
 
 4. On one computer only, add to its hosts file:
 
@@ -603,7 +631,8 @@ tag during the window.
 4. Router: forward ports 80 and 443 to `192.168.4.113` instead of `192.168.4.25`.
    The public IP and DNS records do not change. Do this before
    starting the apps: they look up `auth.anarchy.pizza` for OIDC as they start.
-5. Remove the DNS override and start pi5's apps (on pi5):
+5. Remove the DNS override and start pi5's apps (on pi5). This apply has no
+   exclude, so Argo CD now creates the Certificate; step 4 must be done first.
 
     ```bash
     kubectl delete -f ~/homelab-docker/k8s/pi5/rehearsal/coredns-custom.yaml
@@ -611,11 +640,10 @@ tag during the window.
     kubectl apply -f ~/homelab-docker/k8s/pi5/root-app.yaml
     ```
 
-6. Apply the certificate (on pi5). cert-manager reissues it, because the copied
+6. Watch the certificate (on pi5). cert-manager reissues it, because the copied
    one still lists `llm.anarchy.pizza`. The copy keeps serving meanwhile.
 
     ```bash
-    kubectl apply -f ~/homelab-docker/k8s/pi5/cutover/certificate.yaml
     kubectl -n traefik get certificate -w
     ```
 
@@ -646,8 +674,6 @@ tag during the window.
       directory mask = 0775
     ```
 
-- Move `k8s/pi5/cutover/certificate.yaml` into `k8s/pi5/manifests/` in a PR, so
-  Argo CD owns it.
 - Set up backups, as in [section 7](#7-backups). There are none for the app volumes until then.
 - anarchy-pizza's cert-manager can no longer renew. Once you are past rollback,
   stop its k3s. That ends the rollback window.
@@ -666,7 +692,11 @@ anarchy-pizza runs the app versions of the cutover commit, even if `main` has
 moved, because both the root app and every child read `rollback/pi5-cutover`.
 
 1. Router: forward 80 and 443 back to `192.168.4.25`.
-2. Stop pi5 (on pi5): `sudo systemctl disable --now k3s && sudo /usr/local/bin/k3s-killall.sh`
+2. Stop pi5 (on pi5). First apply the root app without the certificate
+   ([step 1.7](#17-repository-key-and-root-app)) and wait until
+   `kubectl -n traefik get certificate` shows none, so that a later start of k3s
+   does not attempt renewals. Then:
+   `sudo systemctl disable --now k3s && sudo /usr/local/bin/k3s-killall.sh`
 3. Restore anarchy-pizza from the rollback branch (workstation). Do **not**
    apply `root-app.yaml` from `main` here.
 
