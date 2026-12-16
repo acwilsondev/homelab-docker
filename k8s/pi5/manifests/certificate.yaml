@@ -1,5 +1,6 @@
-# Apply by hand at cutover, after DNS/router reach pi5. Not synced during the
-# rehearsal: HTTP-01 would fail there and burn Let's Encrypt rate limits.
+# Synced by pi5's root app. While the router does not point at this pi5 (fresh
+# install, rehearsal), leave this file out of the sync, or HTTP-01 fails and
+# counts against Let's Encrypt rate limits: docs/pi5-migration-runbook.md, 1.7.
 # One multi-SAN certificate for every app's domain, rather than one
 # Certificate per app - fewer ACME issuances to manage/renew, and
 # cert-manager handles the per-domain HTTP-01 challenges internally
