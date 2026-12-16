@@ -1,0 +1,28 @@
+# Only Traefik may connect to Calibre-Web. It trusts the Remote-User header
+# from the whole pod network (a setting in /config/app.db, not in git), so
+# without this any pod could sign in as any library user. See
+# docs/architecture/single-sign-on.md.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: calibre-web-ingress-from-traefik
+  namespace: calibre-web
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: calibre-web
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        # One list item with both selectors: Traefik pods in the traefik
+        # namespace. Two items would mean either one.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - protocol: TCP
+          port: 8083
