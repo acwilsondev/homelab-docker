@@ -20,6 +20,10 @@ agent:
     - namespace: vaultwarden
       podName: vaultwarden-*
       program: Vaultwarden
+    # Navidrome runs on pi5 only; elsewhere this matches no pod.
+    - namespace: navidrome
+      podName: navidrome-*
+      program: navidrome
   env:
     - name: COLLECTIONS
       value: "crowdsecurity/traefik crowdsecurity/http-cve Dominic-Wagner/vaultwarden"
@@ -84,6 +88,49 @@ tls:
         app.kubernetes.io/part-of: crowdsec
 
 config:
+  # A phone app's failed login is an HTTP 200 with an error inside, so the
+  # Traefik scenarios cannot see it, and no hub parser reads Navidrome's line
+  # for it. These two read Navidrome's own log.
+  parsers:
+    s01-parse:
+      navidrome-logs.yaml: |
+        name: local/navidrome-logs
+        description: Failed Subsonic API logins in Navidrome's log
+        filter: "evt.Parsed.program == 'navidrome'"
+        onsuccess: next_stage
+        nodes:
+          # The messages are listed in a filter, not in the grok pattern: an
+          # alternation there shifts CrowdSec's captures. Anchored at the start,
+          # and lazy up to remoteAddr, which Navidrome writes before the
+          # username, so a username cannot forge either.
+          - filter: |
+              evt.Parsed.message matches '^time="[^"]*" level=warning msg="API: (Invalid login|Invalid API key|Too many failed login attempts|Too many failed API key attempts)"'
+            grok:
+              pattern: '^time="%{DATA:time}" level=warning .*?remoteAddr="?\[?%{IP:source_ip}'
+              apply_on: message
+        statics:
+          - meta: service
+            value: navidrome
+          - meta: log_type
+            value: navidrome_failed_auth
+          - meta: source_ip
+            expression: evt.Parsed.source_ip
+          - target: evt.StrTime
+            expression: evt.Parsed.time
+  scenarios:
+    navidrome-bf.yaml: |
+      type: leaky
+      name: local/navidrome-bf
+      description: Repeated failed logins to Navidrome's Subsonic API
+      filter: "evt.Meta.log_type == 'navidrome_failed_auth'"
+      groupby: evt.Meta.source_ip
+      capacity: 5
+      leakspeed: 1m
+      blackhole: 5m
+      labels:
+        service: navidrome
+        type: bruteforce
+        remediation: true
   # Replaces the chart's default, which lets any pod holding the registration
   # token add a validated machine. Nothing registers now.
   config.yaml.local: |

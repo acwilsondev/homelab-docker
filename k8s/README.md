@@ -21,5 +21,7 @@ directory layout.
 
 - `pi5/` — the planned Raspberry Pi 5 cluster. `pi5/root-app.yaml` reuses
   `apps/` with exclusions, `pi5/manifests/` replaces what is excluded, and
-  `pi5/rehearsal/` is applied by hand. Never apply any of it on the current
+  `pi5/rehearsal/` is applied by hand. Apps that run
+  only on pi5 live in `pi5/<app>/`, with their `Application` in
+  `pi5/manifests/`. Never apply any of it on the current
   host. See `../docs/pi5-migration-runbook.md`.

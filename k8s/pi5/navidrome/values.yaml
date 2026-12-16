@@ -1,0 +1,59 @@
+controllers:
+  main:
+    pod:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        # Makes the data volume writable. The music is world-readable, as
+        # Samba creates it (0664 files, 2775 folders).
+        fsGroup: 1000
+    containers:
+      main:
+        image:
+          repository: deluan/navidrome
+          tag: 0.65.0
+        env:
+          TZ: America/Denver
+          ND_CACHEFOLDER: /cache
+          # Who may send Remote-User and the client's address: pi5's pod
+          # network. Traefik's own pod address changes, so this cannot be
+          # narrower; networkpolicy.yaml lets only Traefik connect.
+          ND_EXTAUTH_TRUSTEDSOURCES: 10.42.0.0/24
+          ND_EXTAUTH_LOGOUTURL: https://auth.anarchy.pizza/logout
+          ND_ENABLESHARING: "false"
+          ND_ENABLEINSIGHTSCOLLECTOR: "false"
+        resources:
+          requests:
+            cpu: 10m
+            memory: 128Mi
+          limits:
+            memory: 1Gi
+
+service:
+  main:
+    controller: main
+    ports:
+      http:
+        port: 4533
+
+persistence:
+  # The database: users, passwords, playlists, play counts.
+  data:
+    type: persistentVolumeClaim
+    accessMode: ReadWriteOnce
+    size: 1Gi
+    globalMounts:
+      - path: /data
+  # Resized covers and transcodes. Rebuilt on demand, so not backed up.
+  cache:
+    type: emptyDir
+    sizeLimit: 1Gi
+    globalMounts:
+      - path: /cache
+  music:
+    type: hostPath
+    hostPath: /mnt/storage/share/music
+    hostPathType: Directory
+    globalMounts:
+      - path: /music
+        readOnly: true

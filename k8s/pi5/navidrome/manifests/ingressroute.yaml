@@ -1,0 +1,65 @@
+# Two routes. The web UI is behind Authelia. Phone apps cannot do an Authelia
+# login, so /rest/ (the Subsonic API, with Navidrome's own passwords) and /ping
+# (the health check) skip it.
+#
+# Navidrome signs in whoever Remote-User names, without a password, so the open
+# route MUST strip it. It also takes True-Client-IP as the client's address,
+# which its login limit and CrowdSec rely on, so both routes strip that.
+# Traefik itself replaces any X-Real-Ip and X-Forwarded-For a client sends.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: strip-identity
+  namespace: navidrome
+spec:
+  headers:
+    customRequestHeaders:
+      Remote-User: ""
+      Remote-Groups: ""
+      Remote-Name: ""
+      Remote-Email: ""
+      True-Client-IP: ""
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: strip-client-ip
+  namespace: navidrome
+spec:
+  headers:
+    customRequestHeaders:
+      True-Client-IP: ""
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: navidrome
+  namespace: navidrome
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`music.anarchy.pizza`)
+      kind: Rule
+      priority: 10
+      services:
+        - name: navidrome
+          port: 4533
+      middlewares:
+        - name: authelia-forwardauth
+          namespace: traefik
+        - name: crowdsec-bouncer
+          namespace: traefik
+        - name: strip-client-ip
+    # The trailing slash matters: PathPrefix(`/rest`) would also match /restX.
+    - match: Host(`music.anarchy.pizza`) && (PathPrefix(`/rest/`) || Path(`/ping`))
+      kind: Rule
+      priority: 100
+      services:
+        - name: navidrome
+          port: 4533
+      middlewares:
+        - name: crowdsec-bouncer
+          namespace: traefik
+        - name: strip-identity
+  tls: {}

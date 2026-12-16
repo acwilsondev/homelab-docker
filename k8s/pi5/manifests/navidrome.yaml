@@ -1,0 +1,32 @@
+# Navidrome runs on pi5 only. anarchy-pizza syncs everything under k8s/apps,
+# so this app lives under k8s/pi5 and this Application is applied by pi5's
+# root app.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: navidrome
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://bjw-s-labs.github.io/helm-charts
+      chart: app-template
+      targetRevision: 5.3.0
+      helm:
+        valueFiles:
+          - $values/k8s/pi5/navidrome/values.yaml
+    - repoURL: git@github.com:acwilsondev/homelab-docker.git
+      targetRevision: main
+      ref: values
+    - repoURL: git@github.com:acwilsondev/homelab-docker.git
+      targetRevision: main
+      path: k8s/pi5/navidrome/manifests
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: navidrome
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

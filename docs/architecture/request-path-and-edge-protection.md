@@ -25,6 +25,12 @@ brute-force protection and is the only thing guarding apps that don't sit
 behind Authelia yet (Vaultwarden). Enrolled in CrowdSec's community
 blocklist (CAPI).
 
+Most scenarios read Traefik's access log. Navidrome's failed Subsonic logins do
+not show there (they are HTTP 200), so the agent also reads Navidrome's log, with
+a local parser and scenario in `k8s/apps/crowdsec/values.yaml`. One route also
+skips Authelia on purpose: Navidrome's Subsonic API (see
+[single sign-on](single-sign-on.md)).
+
 CrowdSec's API (LAPI) serves TLS inside the cluster. The agent authenticates
 with a client certificate, so it survives a reboot without registering again;
 the bouncer uses an API key and does not verify LAPI's certificate. The CA is in
