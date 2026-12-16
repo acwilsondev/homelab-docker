@@ -9,7 +9,7 @@ depends on what it natively supports:
 | Pattern | How it works | Apps using it |
 |---|---|---|
 | **Forward-auth gate** | Traefik calls Authelia before every request; the app itself has no auth (or its own login is disabled) | Dozzle, Uptime Kuma, SearXNG |
-| **Header-auth SSO** | Authelia forwards a trusted header (`Remote-User`/`Remote-Email`); the app trusts it directly — real single login | FreshRSS, Calibre-web, Open WebUI |
+| **Header-auth SSO** | Authelia forwards a trusted header (`Remote-User`/`Remote-Email`); the app trusts it directly — real single login | FreshRSS, Calibre-web, Open WebUI, Navidrome |
 | **Native OIDC** | The app talks to Authelia's OIDC endpoints itself; no forward-auth middleware needed | Vikunja, Homarr, Matrix (alongside native accounts — see `k8s/apps/matrix-synapse/values.yaml`) |
 
 ## Header-auth is only as safe as the network path
@@ -42,6 +42,31 @@ The policy does not stop the node itself: processes on the host and
 `k8s/apps/freshrss/values.yaml`. `k8s/apps/freshrss/networkpolicy.yaml`
 lets only the Traefik pods connect to port 80, with the same exception for
 the node.
+
+**Navidrome** (pi5 only) trusts `Remote-User` from any address in
+`ND_EXTAUTH_TRUSTEDSOURCES` (`10.42.0.0/24`, pi5's pod network), on the web UI
+and also on the Subsonic API, where the header alone signs in with no
+password. `k8s/pi5/navidrome/manifests/networkpolicy.yaml` lets only the Traefik
+pods connect to port 4533, with the same exception for the node.
+
+Phone apps cannot do an Authelia login, so `/rest/` and `/ping` on
+`music.anarchy.pizza` skip Authelia. The `strip-identity` middleware on that
+route removes `Remote-User`; without it anyone on the internet could sign in as
+any user. It also removes `True-Client-IP`, which Navidrome would otherwise
+take as the client's address, letting a client dodge the login limit and the
+CrowdSec ban. Keep both if the route changes.
+
+`/rest/` is protected by each user's Navidrome password, Navidrome's own limit
+(5 failures per 20 seconds) and CrowdSec, which reads Navidrome's log: a failed
+login there is an HTTP 200, which Traefik's access log does not show as a
+failure.
+
+Accounts: the first browser visit by an Authelia user creates their Navidrome
+account, and the **first account ever created is the admin**. Before any user
+exists, account creation is reachable only through Authelia. The account gets a
+random password; to use a phone app, set one in Navidrome under your user
+settings. Deleting a user in LLDAP does not delete the Navidrome account, and
+its password keeps working on `/rest/`, so delete it in Navidrome too.
 
 **Open WebUI has no such policy.** It trusts `Remote-Email` from any sender,
 so any pod in the cluster that hosts it can sign in as another user. It

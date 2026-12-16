@@ -1,0 +1,28 @@
+# Only Traefik may connect to Navidrome. It trusts the Remote-User header from
+# the whole pod network, on the web UI and on the Subsonic API, so without this
+# any pod could sign in as any user with no password. See
+# docs/architecture/single-sign-on.md.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: navidrome-ingress-from-traefik
+  namespace: navidrome
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: navidrome
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        # One list item with both selectors: Traefik pods in the traefik
+        # namespace. Two items would mean either one.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - protocol: TCP
+          port: 4533

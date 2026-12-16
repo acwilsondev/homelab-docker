@@ -26,6 +26,7 @@ happened. This file is just the index.
 16. [2026-12-16 — Let Argo CD on pi5 manage the certificate](docs/architecture_record/2026-12-16-sync-pi5-certificate.md) — replaces the hand apply from #12.
 17. [2026-12-16 — Let only Traefik reach Calibre-Web](docs/architecture_record/2026-12-16-restrict-calibre-web-ingress.md) — no other pod can send it a forged `Remote-User`.
 18. [2026-12-16 — Let only Traefik reach FreshRSS](docs/architecture_record/2026-12-16-restrict-freshrss-ingress.md) — the same fix for the other header-auth app on pi5.
+19. [2026-12-16 — Add Navidrome on pi5](docs/architecture_record/2026-12-16-add-navidrome.md) — the music library, in a browser and in phone apps, with one route that skips Authelia.
 
 Real production incidents (outages, root cause, fix, follow-up) are
 tracked separately under `docs/incidents/`, not here — several of the

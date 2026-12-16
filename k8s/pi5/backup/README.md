@@ -95,6 +95,9 @@ a push monitor in Uptime Kuma is the next step.
   file instead. Any other check failure stops the run.
 - A new Postgres: add `<namespace>/<deployment>` to `POSTGRES`.
 
+Navidrome needs no change: its database volume is picked up automatically, and
+its music is in `/mnt/storage/share`.
+
 ## Off-site copy (weekly)
 
 Every Sunday at 04:30 `pi5-offsite.sh` copies the **newest** `pi5` snapshot of

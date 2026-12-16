@@ -60,7 +60,7 @@ Broken out by topic under `docs/architecture/`:
 
 ## 📦 Current Apps
 
-All apps below are live in k3s (`k8s/apps/<app>/`), each its own Argo CD child `Application` under the app-of-apps root.
+All apps below are live in k3s (`k8s/apps/<app>/`, except where noted), each its own Argo CD child `Application` under the app-of-apps root.
 
 | App | Public URL | Auth |
 |---|---|---|
@@ -71,6 +71,7 @@ All apps below are live in k3s (`k8s/apps/<app>/`), each its own Argo CD child `
 | FreshRSS | `news.${DOMAIN}` | Header-auth SSO |
 | Calibre-web | `library.${DOMAIN}` | Header-auth SSO |
 | Open WebUI | `llm.${DOMAIN}` | Header-auth SSO |
+| Navidrome (pi5 only, `k8s/pi5/navidrome/`) | `music.${DOMAIN}` | Header-auth SSO in a browser; its own passwords for phone apps (`/rest/`) |
 | Vikunja | `vikunja.${DOMAIN}` | Native OIDC |
 | vikunja-tagger | — (internal only, no ingress) | — (source: [acwilsondev/vikunja-tagger](https://github.com/acwilsondev/vikunja-tagger); webhook worker, auto-labels new Vikunja tasks via Ollama — see `k8s/apps/vikunja-tagger/SETUP.md`) |
 | Homarr | `homarr.${DOMAIN}` | Native OIDC |
