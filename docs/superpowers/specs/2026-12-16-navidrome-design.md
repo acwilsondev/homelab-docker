@@ -12,8 +12,10 @@ in phone apps, at `music.anarchy.pizza`.
 
 ## Music
 
-- The laptop's Music folder (about 96 GB) is copied once to `S:\music`
-  (`/mnt/storage/share/music`). The originals are not touched. There is no sync:
+- The `Library` folder of the laptop's Music folder (about 95 GB) is copied once
+  to `S:\music\Library` (`/mnt/storage/share/music`). The approved design said
+  the whole Music folder; the person narrowed it to `Library` during the build.
+  The originals are not touched. There is no sync:
   new music is copied into `S:\music`.
 - Navidrome can read the files but not change them.
 - The share backups, including the Google Cloud copy, cover it. The first upload
