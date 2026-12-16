@@ -754,3 +754,117 @@ sudo -i env RESTIC_REPOSITORY=/mnt/storage/backups/restic RESTIC_PASSWORD_FILE=/
 
 Then try a restore into a scratch folder ([restore guide](pi5-backup-restore.md))
 before you rely on it.
+
+## 8. Off-site backup
+
+A weekly copy of the newest backup snapshot into a restic repository in a
+Google Cloud Storage bucket, so the data survives pi5, its disk or the house.
+What it does is in the [backup README](../k8s/pi5/backup/README.md#off-site-copy-weekly);
+getting data back, and pruning, is in the [off-site restore guide](pi5-offsite-restore.md).
+Install it after section 7 works. In the commands below, replace `<bucket>`,
+`<project>` and `<admin account>`. Never commit the real names or any key.
+
+**The bucket already holds other restic repositories** (`anarchy-pizza/`,
+`aaron-laptop-backup/`). They are not ours to touch: this setup only ever uses
+the `pi5/` folder, and the rules below only grant access to the bucket for the
+roles named, so do not run any restic command against those folders.
+
+### 8.1 Google side (once, from a PC with an admin login)
+
+The bucket (Coldline, public access blocked) exists. Create a service account
+that can add and read objects, and delete only lock files under `pi5/locks/`:
+
+```bash
+gcloud auth login <admin account>
+P=<project>; B=<bucket>
+SA=pi5-offsite-backup@$P.iam.gserviceaccount.com
+
+gcloud iam service-accounts create pi5-offsite-backup --project "$P" \
+  --display-name "pi5 off-site backup (add and read only)"
+
+gcloud storage buckets add-iam-policy-binding "gs://$B" \
+  --member "serviceAccount:$SA" --role roles/storage.objectCreator
+gcloud storage buckets add-iam-policy-binding "gs://$B" \
+  --member "serviceAccount:$SA" --role roles/storage.objectViewer
+
+# restic creates and deletes small lock files: allow deletes in pi5/locks/ only.
+gcloud storage buckets add-iam-policy-binding "gs://$B" \
+  --member "serviceAccount:$SA" --role roles/storage.objectUser \
+  --condition "title=pi5-locks-only,expression=resource.name.startsWith('projects/_/buckets/$B/objects/pi5/locks/')"
+```
+
+`objectCreator` cannot overwrite or delete, `objectViewer` reads and lists, and
+the conditional `objectUser` binding is the only delete right. So someone who
+steals the key cannot erase the off-site copy.
+
+### 8.2 The key, created straight onto pi5
+
+Do not save the key on a PC or paste it into chat. From a PC with the admin
+login, write it to pi5 over ssh without it touching the PC's disk:
+
+```bash
+ssh pi5 'sudo install -d -m 700 /root/.config/pi5-backup'
+gcloud iam service-accounts keys create /dev/stdout --iam-account "$SA" |
+  ssh pi5 'sudo sh -c "umask 077; cat > /root/.config/pi5-backup/gcs-key.json"'
+ssh pi5 'sudo test -s /root/.config/pi5-backup/gcs-key.json && echo key ok'
+```
+
+### 8.3 Install on pi5
+
+From a checkout of `main` on pi5 (not a Windows checkout, see section 7):
+
+```bash
+sudo install -d -m 755 /etc/pi5-backup
+sudo sh -c 'umask 077; cat > /etc/pi5-backup/offsite.env' <<'ENV'
+OFFSITE_BUCKET=<bucket>
+OFFSITE_PROJECT=<project>
+# OFFSITE_PREFIX=pi5
+# OFFSITE_LIMIT_KIBS=3000
+ENV
+
+cd k8s/pi5/backup
+sudo install -m 755 pi5-offsite.sh /usr/local/sbin/pi5-offsite.sh
+sudo install -m 644 pi5-offsite.service pi5-offsite.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now pi5-offsite.timer
+systemctl list-timers 'pi5-offsite*'
+```
+
+`OFFSITE_LIMIT_KIBS` is the upload cap in KiB per second (3000 is about
+24 Mbit/s).
+
+### 8.4 First run
+
+Run it by hand instead of waiting for Sunday. **The first run uploads about
+45 GiB over Wi-Fi: it takes hours.** It holds the backup lock the whole time,
+so start it in the morning, after a backup has finished, and expect that
+night's backup to be skipped if it is still running.
+
+```bash
+sudo systemctl start --no-block pi5-offsite.service
+journalctl -fu pi5-offsite.service     # Ctrl-C leaves it running
+```
+
+It ends with `pi5-offsite: done`. Then check, and restore a few files from the
+bucket ([off-site restore guide](pi5-offsite-restore.md#2-a-few-files)) before
+relying on it:
+
+```bash
+sudo cat /mnt/storage/backups/offsite-last-success
+```
+
+If it fails with `error while unlocking` or a 403, the `pi5/locks/` delete rule
+(8.1) is missing or its condition has a typo.
+
+### 8.5 Rotating the key
+
+From the admin PC: create a new key straight onto pi5 as in 8.2 (it replaces
+the file), run `sudo systemctl start pi5-offsite.service` to prove it works,
+then delete the old one:
+
+```bash
+gcloud iam service-accounts keys list --iam-account "$SA"
+gcloud iam service-accounts keys delete <old key id> --iam-account "$SA"
+```
+
+Do this at least yearly, and at once if pi5 may have been broken into.
