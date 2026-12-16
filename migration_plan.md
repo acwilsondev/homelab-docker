@@ -25,6 +25,7 @@ happened. This file is just the index.
 15. [2026-12-14 — Load the CrowdSec bouncer plugin from disk](docs/architecture_record/2026-12-14-vendor-traefik-bouncer-plugin.md) — a late network at boot no longer disables every route.
 16. [2026-12-16 — Let Argo CD on pi5 manage the certificate](docs/architecture_record/2026-12-16-sync-pi5-certificate.md) — replaces the hand apply from #12.
 17. [2026-12-16 — Let only Traefik reach Calibre-Web](docs/architecture_record/2026-12-16-restrict-calibre-web-ingress.md) — no other pod can send it a forged `Remote-User`.
+18. [2026-12-16 — Let only Traefik reach FreshRSS](docs/architecture_record/2026-12-16-restrict-freshrss-ingress.md) — the same fix for the other header-auth app on pi5.
 
 Real production incidents (outages, root cause, fix, follow-up) are
 tracked separately under `docs/incidents/`, not here — several of the

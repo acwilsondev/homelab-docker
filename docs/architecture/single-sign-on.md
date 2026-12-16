@@ -37,11 +37,15 @@ place.
 The policy does not stop the node itself: processes on the host and
 `hostNetwork` pods can still connect, and so can `kubectl port-forward`.
 
-**FreshRSS and Open WebUI have no such policy.** FreshRSS trusts the header
-from any address in `TRUSTED_PROXY` (`10.42.0.0/16`, the whole pod
-network), and Open WebUI trusts `Remote-Email` from any sender. So any pod
-in the cluster can sign in to either one as another user. Open WebUI does
-not run on pi5.
+**FreshRSS** trusts the header from any address in `TRUSTED_PROXY`
+(`10.42.0.0/16`, the whole pod network), set in
+`k8s/apps/freshrss/values.yaml`. `k8s/apps/freshrss/networkpolicy.yaml`
+lets only the Traefik pods connect to port 80, with the same exception for
+the node.
+
+**Open WebUI has no such policy.** It trusts `Remote-Email` from any sender,
+so any pod in the cluster that hosts it can sign in as another user. It
+does not run on pi5.
 
 ## Roles and sessions
 
