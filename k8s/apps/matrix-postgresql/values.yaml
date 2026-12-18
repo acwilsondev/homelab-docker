@@ -6,7 +6,7 @@ controllers:
       main:
         image:
           repository: postgres
-          tag: "18"
+          tag: "19"
         env:
           POSTGRES_INITDB_ARGS: "--encoding=UTF8 --lc-collate=C --lc-ctype=C"
         envFrom:
