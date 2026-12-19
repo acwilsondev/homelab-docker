@@ -6,6 +6,6 @@
     "lint:md:fix": "markdownlint-cli2 --fix"
   },
   "devDependencies": {
-    "markdownlint-cli2": "^0.24.0"
+    "markdownlint-cli2": "^0.25.0"
   }
 }
