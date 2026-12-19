@@ -1,6 +1,12 @@
 serverName: matrix.anarchy.pizza
 publicServerName: matrix.anarchy.pizza
 
+image:
+  # Security pin: chart 3.12.45 ships Synapse 1.167.0, which has a federation
+  # auth bypass. Drop this once the chart's appVersion is 1.167.1 or later,
+  # or it will hold Synapse back on future chart updates.
+  tag: v1.167.1
+
 signingkey:
   # Per the chart's own docs: "After the initial install, the job
   # should be disabled to speed up subsequent upgrades." Left enabled,
