@@ -6,8 +6,8 @@
 set -eu
 
 # Renovate updates these two lines together (see renovate.json).
-VERSION=v1.7.1
-COMMIT=bef5dfaadbb07381af02ec4e7391e49214ebf953
+VERSION=v1.8.5
+COMMIT=b520a677295f91e132c537ed3fad551465acebe0
 
 MODULE=github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin
 NAME=traefik-plugin-bouncer-$VERSION
