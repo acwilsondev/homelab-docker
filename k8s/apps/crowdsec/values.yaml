@@ -12,7 +12,7 @@ agent:
   wait_for_lapi:
     image:
       repository: crowdsecurity/crowdsec
-      tag: v1.8.2
+      tag: v1.8.3
   acquisition:
     - namespace: traefik
       podName: traefik-*
@@ -43,7 +43,7 @@ lapi:
   # A fresh volume has no file yet. A rollback makes a new login by itself.
   extraInitContainers:
     - name: drop-password-login
-      image: crowdsecurity/crowdsec:v1.8.2
+      image: crowdsecurity/crowdsec:v1.8.3
       command:
         - sh
         - -c
