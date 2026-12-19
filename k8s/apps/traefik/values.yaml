@@ -14,7 +14,7 @@ deployment:
   additionalVolumes:
     - name: plugin-bouncer
       configMap:
-        name: traefik-plugin-bouncer-v1.7.1
+        name: traefik-plugin-bouncer-v1.8.5
         items:
           - {key: .traefik.yml, path: .traefik.yml}
           - {key: LICENSE, path: LICENSE}
@@ -24,6 +24,7 @@ deployment:
           - {key: pkg__captcha__captcha.go, path: pkg/captcha/captcha.go}
           - {key: pkg__configuration__configuration.go, path: pkg/configuration/configuration.go}
           - {key: pkg__ip__ip.go, path: pkg/ip/ip.go}
+          - {key: pkg__location__location.go, path: pkg/location/location.go}
           - {key: pkg__logger__logger.go, path: pkg/logger/logger.go}
           - {key: vendor__github.com__leprosus__golang-ttl-map__License.md, path: vendor/github.com/leprosus/golang-ttl-map/License.md}
           - {key: vendor__github.com__leprosus__golang-ttl-map__map.go, path: vendor/github.com/leprosus/golang-ttl-map/map.go}
