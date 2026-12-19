@@ -6,7 +6,7 @@ controllers:
       main:
         image:
           repository: ghcr.io/homarr-labs/homarr
-          tag: v2.10.1
+          tag: v2.16.0
         env:
           TZ: America/Denver
           BASE_URL: "https://homarr.anarchy.pizza"
