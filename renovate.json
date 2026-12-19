@@ -50,6 +50,14 @@
       "matchPackageNames": ["maxlerebourg/crowdsec-bouncer-traefik-plugin"],
       "automerge": false,
       "prBodyNotes": ["Before merging: run `sh scripts/vendor-traefik-plugin.sh` on this branch, make `k8s/apps/traefik/values.yaml` match what it prints, and commit. Merging the pin alone changes nothing in the cluster."]
+    },
+    {
+      "description": "A Postgres major upgrade needs a data migration: a new major can't start on the old data directory, so a plain tag bump leaves the database crash-looping. No PR unless ticked on the Dependency Dashboard.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["postgres"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true,
+      "automerge": false
     }
   ]
 }
