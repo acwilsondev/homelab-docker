@@ -11,7 +11,7 @@ controllers:
       main:
         image:
           repository: deluan/navidrome
-          tag: 0.65.0
+          tag: 0.66.0
         env:
           TZ: America/Denver
           ND_CACHEFOLDER: /cache
