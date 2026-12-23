@@ -8,7 +8,7 @@ controllers:
       main:
         image:
           repository: amir20/dozzle
-          tag: v11.6.4
+          tag: v11.6.5
         env:
           DOZZLE_MODE: k8s
         resources:
