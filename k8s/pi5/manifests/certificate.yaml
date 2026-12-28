@@ -19,7 +19,6 @@ spec:
     - auth.anarchy.pizza
     - dozzle.anarchy.pizza
     - uptime.anarchy.pizza
-    - search.anarchy.pizza
     - news.anarchy.pizza
     - library.anarchy.pizza
     - vault.anarchy.pizza

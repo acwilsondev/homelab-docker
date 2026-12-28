@@ -42,7 +42,6 @@ Names only. All exist on anarchy-pizza today unless marked new.
 | `homarr` | `homarr-secrets`, `homarr-oidc-secrets` |
 | `lldap` | `lldap-secrets`, `lldap-bootstrap-users` |
 | `matrix` | `matrix-oidc-providers`, `matrix-oidc-secrets`, `matrix-postgres-secrets`, `matrix-redis-secrets`, `matrix-synapse-signingkey` |
-| `searxng` | `searxng-secret` |
 | `tailscale` | `operator-oauth` |
 | `traefik` | `crowdsec-bouncer-key`, `anarchy-pizza-tls` |
 | `vikunja` | `vikunja-secrets`, `vikunja-oidc-secrets`, `vikunja-postgres-secrets` |
@@ -206,7 +205,7 @@ sudo install linux-arm64/helm /usr/local/bin/helm
 
 ```bash
 for ns in argocd cert-manager tailscale traefik authelia calibre-web crowdsec \
-  dozzle freshrss homarr lldap matrix searxng uptime-kuma vaultwarden vikunja; do
+  dozzle freshrss homarr lldap matrix uptime-kuma vaultwarden vikunja; do
   kubectl create namespace "$ns"
 done
 
@@ -258,7 +257,7 @@ for s in authelia/authelia-secrets authelia/authelia-identity-providers \
   lldap/lldap-secrets lldap/lldap-bootstrap-users \
   matrix/matrix-oidc-providers matrix/matrix-oidc-secrets \
   matrix/matrix-postgres-secrets matrix/matrix-redis-secrets \
-  matrix/matrix-synapse-signingkey searxng/searxng-secret \
+  matrix/matrix-synapse-signingkey \
   tailscale/operator-oauth traefik/crowdsec-bouncer-key traefik/anarchy-pizza-tls \
   vikunja/vikunja-secrets vikunja/vikunja-oidc-secrets \
   vikunja/vikunja-postgres-secrets; do
@@ -376,10 +375,10 @@ kubectl -n authelia rollout restart deploy/authelia
 
 | Data | How |
 |---|---|
-| Volumes `authelia-data`, `calibre-web-config`, `freshrss-data`, `freshrss-extensions`, `homarr-appdata`, `lldap-data`, `matrix-synapse`, `searxng-config`, `uptime-kuma-data`, `vaultwarden-data-vaultwarden-0`, `vikunja-files` | tar of the volume directory |
+| Volumes `authelia-data`, `calibre-web-config`, `freshrss-data`, `freshrss-extensions`, `homarr-appdata`, `lldap-data`, `matrix-synapse`, `uptime-kuma-data`, `vaultwarden-data-vaultwarden-0`, `vikunja-files` | tar of the volume directory |
 | `vikunja` database (12 MB), `synapse` database (19 MB) | `pg_dump` and `pg_restore`. Raw files are not safe across x86 and ARM |
 | `/storage/media/books` (39 GB) | rsync |
-| Not copied: `searxng-cache`, `searxng-valkey-data`, CrowdSec volumes | rebuilt |
+| Not copied: CrowdSec volumes | rebuilt |
 | Not copied: `webui-data` | archive it yourself if you want the chat history |
 
 Images with floating tags (`lldap:stable`, `uptime-kuma:2`, `authelia:4.39`,
@@ -414,7 +413,7 @@ for a in $(kubectl -n argocd get applications -o name); do
 done
 
 for d in authelia/authelia calibre-web/calibre-web freshrss/freshrss homarr/homarr \
-  lldap/lldap matrix/matrix-synapse searxng/searxng uptime-kuma/uptime-kuma vikunja/vikunja; do
+  lldap/lldap matrix/matrix-synapse uptime-kuma/uptime-kuma vikunja/vikunja; do
   kubectl -n "${d%/*}" scale deploy "${d#*/}" --replicas=0
 done
 kubectl -n vaultwarden scale statefulset vaultwarden --replicas=0
@@ -434,7 +433,7 @@ out=/home/aaron/pi5-export
 rm -rf "$out"; mkdir -p "$out"
 for c in authelia_authelia-data calibre-web_calibre-web-config freshrss_freshrss-data \
   freshrss_freshrss-extensions homarr_homarr-appdata lldap_lldap-data matrix_matrix-synapse \
-  searxng_searxng-config uptime-kuma_uptime-kuma-data \
+  uptime-kuma_uptime-kuma-data \
   vaultwarden_vaultwarden-data-vaultwarden-0 vikunja_vikunja-files; do
   dirs=(/var/lib/rancher/k3s/storage/pvc-*_"$c")
   [ ${#dirs[@]} -eq 1 ] && [ -d "${dirs[0]}" ] || { echo "no single volume for $c"; exit 1; }
@@ -534,13 +533,13 @@ DNS and the router stay on anarchy-pizza throughout.
 4. On one computer only, add to its hosts file:
 
     ```text
-    192.168.4.113 auth.anarchy.pizza dozzle.anarchy.pizza uptime.anarchy.pizza search.anarchy.pizza news.anarchy.pizza library.anarchy.pizza vault.anarchy.pizza vikunja.anarchy.pizza homarr.anarchy.pizza matrix.anarchy.pizza chat.anarchy.pizza
+    192.168.4.113 auth.anarchy.pizza dozzle.anarchy.pizza uptime.anarchy.pizza news.anarchy.pizza library.anarchy.pizza vault.anarchy.pizza vikunja.anarchy.pizza homarr.anarchy.pizza matrix.anarchy.pizza chat.anarchy.pizza
     ```
 
 5. Check, in a private browser window:
 
     - The certificate is valid on every name.
-    - Authelia login, then Dozzle, Uptime Kuma, SearXNG, FreshRSS, Calibre-web.
+    - Authelia login, then Dozzle, Uptime Kuma, FreshRSS, Calibre-web.
     - OIDC sign-in on Vikunja, Homarr and Matrix (through Element).
     - Vaultwarden unlock, and opening an attachment.
     - Old data is there: tasks, messages, media, feeds, books.
