@@ -31,10 +31,10 @@ To get files back, see the [restore guide](../../../docs/pi5-backup-restore.md).
 3. Runs `restic backup` of the cluster volumes, `/mnt/storage/cluster/storage`
    (books), `/mnt/storage/share` and the staging folder. The live SQLite files
    and their `-wal`, `-shm` and `-journal` files are left out, since a plain
-   copy of a database in use can be torn. Also left out: `searxng-cache`,
-   `searxng-valkey-data`, and the raw Postgres data dirs `matrix-postgresql-data`
-   and `vikunja-postgres-data` (the dumps cover them). The repository, the k3s
-   program files, the swapfile and `lost+found` are never in the paths.
+   copy of a database in use can be torn. Also left out: the raw Postgres data
+   dirs `matrix-postgresql-data` and `vikunja-postgres-data` (the dumps cover
+   them). The repository, the k3s program files, the swapfile and `lost+found`
+   are never in the paths.
 4. Runs `restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune`.
    A day can count as daily and weekly at once, so expect 12 to 17 restore points.
 

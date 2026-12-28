@@ -185,8 +185,8 @@ done
 ```
 
 `vol` is the helper from section 2. Volumes the new cluster does not have are
-skipped, and the ones that were never backed up (`searxng-cache`,
-`searxng-valkey-data`, the raw Postgres data dirs) are not in the backup.
+skipped, and the raw Postgres data dirs, which were never backed up, are not
+in the backup.
 Restore the Postgres databases from their dumps (section 3), and the books
 from `/mnt/storage/cluster/storage` with `restic restore --include`, then
 `rsync` as above. The Calibre library's `metadata.db` is under

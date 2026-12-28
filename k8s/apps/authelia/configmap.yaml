@@ -39,7 +39,7 @@ data:
         user: 'uid=authelia,ou=people,dc=anarchy,dc=pizza'
 
     # No identity_providers.oidc in this k3s copy - forward-auth only for
-    # now (Dozzle/Uptime Kuma/SearXNG). OIDC is needed later for the
+    # now (Dozzle/Uptime Kuma). OIDC is needed later for the
     # native-OIDC apps (Vikunja, Homarr, Matrix), not part of this step.
 
     access_control:

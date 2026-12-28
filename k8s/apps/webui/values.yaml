@@ -13,9 +13,7 @@ controllers:
           WEBUI_AUTH_TRUSTED_EMAIL_HEADER: Remote-Email
           WEBUI_AUTH_TRUSTED_NAME_HEADER: Remote-Name
           OLLAMA_HOST: 0.0.0.0:11434
-          ENABLE_WEB_SEARCH: "true"
-          WEB_SEARCH_ENGINE: searxng
-          SEARXNG_QUERY_URL: "http://searxng.searxng.svc.cluster.local:8080/search?q=<query>"
+          ENABLE_WEB_SEARCH: "false"
         resources:
           limits:
             nvidia.com/gpu: 1

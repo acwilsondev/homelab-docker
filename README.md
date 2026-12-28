@@ -67,7 +67,6 @@ All apps below are live in k3s (`k8s/apps/<app>/`, except where noted), each its
 | Authelia | `auth.${DOMAIN}` | — (it's the SSO provider) |
 | Dozzle | `dozzle.${DOMAIN}` | Forward-auth gate |
 | Uptime Kuma | `uptime.${DOMAIN}` | Forward-auth gate |
-| SearXNG | `search.${DOMAIN}` | Forward-auth gate |
 | FreshRSS | `news.${DOMAIN}` | Header-auth SSO |
 | Calibre-web | `library.${DOMAIN}` | Header-auth SSO |
 | Open WebUI | `llm.${DOMAIN}` | Header-auth SSO |

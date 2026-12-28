@@ -34,8 +34,6 @@ export TMPDIR=$BACKUP_ROOT/tmp
 # Volumes left out of the file backup. Names are <namespace>_<claim>.
 # The Postgres data dirs are covered by the dumps below.
 SKIP_VOLUMES=(
-  searxng_searxng-cache
-  searxng_searxng-valkey-data
   matrix_matrix-postgresql-data
   vikunja_vikunja-postgres-data
 )
