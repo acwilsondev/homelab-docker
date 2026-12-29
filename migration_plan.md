@@ -30,6 +30,7 @@ happened. This file is just the index.
 20. [2026-12-28 — Add Pinry](docs/architecture_record/2026-12-28-add-pinry.md) — an image board behind Authelia.
 21. [2026-12-28 — Remove SearXNG](docs/architecture_record/2026-12-28-remove-searxng.md) — Open WebUI loses web search; the namespace is deleted by hand.
 22. [2026-12-29 — Remove Homarr](docs/architecture_record/2026-12-29-remove-homarr.md) — the dashboard was not worth its memory; the namespace is deleted by hand.
+23. [2026-12-29 — Retire anarchy-pizza](docs/architecture_record/2026-12-29-retire-anarchy-pizza.md) — pi5 is the only cluster; Open WebUI and vikunja-tagger are gone.
 
 Real production incidents (outages, root cause, fix, follow-up) are
 tracked separately under `docs/incidents/`, not here — several of the

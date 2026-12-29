@@ -98,7 +98,7 @@ Owners and modes come back as they were.
 
 **Stopping and starting one app.** Argo CD puts replicas back, so turn auto-sync
 off on the root app and the app first, as in
-[step 3.2 of the runbook](pi5-migration-runbook.md#32-stop-the-apps-run-on-anarchy-pizza-and-again-on-pi5), then scale down:
+[section 2 of the setup guide](pi5-setup.md#2-stop-the-apps), then scale down:
 
 ```bash
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
@@ -123,9 +123,8 @@ kubectl -n argocd get applications     # all Synced and Healthy
 The dumps are in `staging/postgres/<namespace>-<deployment>.dump`
 (`vikunja-vikunja-postgresql.dump`, `matrix-matrix-postgresql.dump`).
 Stop the apps that use the database, but leave the Postgres pod running, as in
-step 3.2 and the example above. Then, like
-[step 3.5 of the runbook](pi5-migration-runbook.md#35-import-on-pi5-after-stopping-its-apps-as-in-32),
-which deletes what is in the database:
+the example above. Then restore the dump. This deletes what is in the database
+now:
 
 ```bash
 restic restore latest --target /mnt/storage/restore \
@@ -166,9 +165,9 @@ whole cluster's secrets in the clear.
 
 ## 5. Rebuilding the cluster
 
-After reinstalling pi5 (the runbook's [section 1](pi5-migration-runbook.md#1-bootstrap-pi5)),
+After reinstalling pi5 ([setup guide, section 1](pi5-setup.md#1-bootstrap-pi5)),
 with `/mnt/storage` still intact and the apps synced once so that every volume
-exists and then stopped as in 3.2:
+exists and then stopped ([section 2](pi5-setup.md#2-stop-the-apps)):
 
 ```bash
 apt-get install -y restic sqlite3 rsync

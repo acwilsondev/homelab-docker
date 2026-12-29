@@ -1,6 +1,6 @@
 # Same middleware serves both patterns used across this stack: pure
 # forward-auth (Dozzle/Uptime Kuma - no auth of their own) and
-# header-auth (FreshRSS/Calibre-web/webui - trust the forwarded
+# header-auth (FreshRSS/Calibre-web/Navidrome - trust the forwarded
 # Remote-User/Remote-Email headers). Matches
 # apps/authelia/docker-compose.yml's forwardauth labels exactly.
 apiVersion: traefik.io/v1alpha1

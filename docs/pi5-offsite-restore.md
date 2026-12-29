@@ -43,7 +43,7 @@ restic snapshots --no-lock
 ```
 
 If the key is lost with the machine, an admin makes a new one
-([runbook 8.2](pi5-migration-runbook.md#82-the-key-created-straight-onto-pi5)),
+([setup guide 4.2](pi5-setup.md#42-the-key-created-straight-onto-pi5)),
 or you use your own admin login (`gcloud auth application-default login`
 instead of the key file).
 
@@ -76,8 +76,8 @@ cluster).
 
 ## 3. A whole disk
 
-On a rebuilt pi5 with an empty, mounted `/mnt/storage` (runbook
-[section 1](pi5-migration-runbook.md#1-bootstrap-pi5)), with the key and
+On a rebuilt pi5 with an empty, mounted `/mnt/storage` (setup guide,
+[section 1](pi5-setup.md#1-bootstrap-pi5)), with the key and
 password in place and `apt-get install -y restic`:
 
 ```bash
@@ -90,7 +90,7 @@ is much faster). Leave `--limit-download` off unless Wi-Fi must stay usable
 from the scratch folder exactly as in
 [section 5 of the restore guide](pi5-backup-restore.md#5-rebuilding-the-cluster),
 and rebuild the local repository by running the first nightly backup
-([runbook section 7](pi5-migration-runbook.md#7-backups)). The off-site
+([setup guide, section 3](pi5-setup.md#3-backups)). The off-site
 repository is not a replacement for it: keep it as the third copy.
 
 ## 4. Prune old snapshots by hand
@@ -128,4 +128,4 @@ the cost stays at cents. Pruning often is what costs money.
 
 ## 5. Rotating the key
 
-See [runbook 8.5](pi5-migration-runbook.md#85-rotating-the-key).
+See [setup guide 4.5](pi5-setup.md#45-rotating-the-key).
