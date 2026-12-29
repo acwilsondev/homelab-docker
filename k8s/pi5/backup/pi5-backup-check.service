@@ -5,6 +5,7 @@ RequiresMountsFor=/mnt/storage
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/pi5-backup.sh check
+ExecStopPost=-/usr/local/sbin/pi5-kuma-push.sh %n
 Nice=10
 IOSchedulingClass=idle
 TimeoutStartSec=12h

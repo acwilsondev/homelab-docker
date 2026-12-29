@@ -1,12 +1,9 @@
 #!/bin/bash
-# Weekly off-site copy of pi5's newest restic snapshot to a Google Cloud
-# Storage bucket. Run as root by pi5-offsite.service. See README.md.
+# Nightly off-site copy of pi5's restic snapshots to a Google Cloud Storage
+# bucket, with the same retention as the local repository. Run as root by pi5-offsite.service. See README.md.
 #
-# This only ever ADDS to the bucket. The pi5 key cannot delete or overwrite
-# anything there (except lock files), so this script never runs forget, prune,
-# rebuild-index, restore or a full "check --read-data" against it: Coldline
-# bills reads and early deletes. Old snapshots are pruned by hand, from a PC,
-# see docs/pi5-offsite-restore.md.
+# Coldline bills reads, so pruning only drops packs that are wholly unused and
+# never downloads file data to repack it. Do not add "check --read-data" here.
 set -euo pipefail
 umask 077
 
@@ -71,7 +68,7 @@ export GOOGLE_PROJECT_ID=$OFFSITE_PROJECT
 install -d -m 700 "$BACKUP_ROOT" "$RESTIC_CACHE_DIR" "$TMPDIR"
 
 SRC=(--from-repo "$REPO" --from-password-file "$PASSWORD_FILE")
-HINT="if restic says 'error while unlocking' or 403, is the $OFFSITE_PREFIX/locks/ delete rule present on the bucket?"
+HINT="if restic says 'error while unlocking' or 403, may the key delete under $OFFSITE_PREFIX/ in the bucket?"
 
 STEP="taking the lock"
 exec 9>"$LOCK_FILE"
@@ -92,13 +89,36 @@ case $rc in
   *) die "cannot open the remote repository (restic exit $rc): check the network, $KEY_FILE and the bucket roles; $HINT" ;;
 esac
 
+# The last 7 days, not just the newest, so a night that failed is filled in by
+# the next run. Snapshots already in the bucket are skipped. Older ones are left
+# out: the bucket may have dropped them, and would get them back every night.
+STEP="listing the local snapshots"
+since=$(date -u -d '7 days ago' +%s)
+list=$(restic -r "$REPO" snapshots --host pi5 --json | jq -r '.[] | "\(.id) \(.time)"')
+SNAPSHOTS=()
+while read -r id time; do
+  [ -n "$id" ] || continue
+  taken=$(date -d "$time" +%s) || die "cannot read the time of snapshot $id: $time"
+  if [ "$taken" -ge "$since" ]; then SNAPSHOTS+=("$id"); fi
+done <<<"$list"
+[ "${#SNAPSHOTS[@]}" -gt 0 ] || die "no local snapshot from the last 7 days (is pi5-backup.service failing?)"
+
 STEP="restic copy"
-log "copying the newest pi5 snapshot (upload limited to $OFFSITE_LIMIT_KIBS KiB/s)"
-restic copy "${SRC[@]}" --host pi5 --limit-upload "$OFFSITE_LIMIT_KIBS" latest ||
+log "copying ${#SNAPSHOTS[@]} snapshots (upload limited to $OFFSITE_LIMIT_KIBS KiB/s)"
+restic copy "${SRC[@]}" --limit-upload "$OFFSITE_LIMIT_KIBS" "${SNAPSHOTS[@]}" ||
   die "restic copy failed; $HINT"
 
 STEP="confirming the snapshot arrived"
 restic snapshots --host pi5 --latest 1 || die "cannot list the remote snapshots; $HINT"
+
+# Same policy as pi5-backup.sh. An interrupted run leaves a lock behind; unlock
+# removes only stale ones.
+STEP="restic forget"
+restic unlock
+restic forget --host pi5 --group-by host \
+  --keep-daily 7 --keep-weekly 4 --keep-monthly 6 \
+  --prune --repack-cacheable-only --limit-upload "$OFFSITE_LIMIT_KIBS" ||
+  die "restic forget failed; $HINT"
 
 STEP="recording success"
 date -u +%Y-%m-%dT%H:%M:%SZ >"$BACKUP_ROOT/offsite-last-success"

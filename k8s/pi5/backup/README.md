@@ -3,7 +3,7 @@
 A nightly [restic](https://restic.net) backup of pi5's data disk, to the **same
 disk**. It protects against deleted files, bad upgrades and corrupted data. It
 does **not** protect against the disk failing, the Pi being damaged or theft:
-that is what the [off-site copy](#off-site-copy-weekly) is for.
+that is what the [off-site copy](#off-site-copy-nightly) is for.
 
 This is not managed by Argo CD, because it needs the host disk. The files here
 are installed by hand: see [section 3 of the setup guide](../../../docs/pi5-setup.md#3-backups).
@@ -14,6 +14,7 @@ To get files back, see the [restore guide](../../../docs/pi5-backup-restore.md).
 | `pi5-backup.sh` | `/usr/local/sbin/pi5-backup.sh` |
 | `pi5-backup.service`, `pi5-backup.timer` | `/etc/systemd/system/`. Every night at 03:00 |
 | `pi5-backup-check.service`, `pi5-backup-check.timer` | `/etc/systemd/system/`. Sundays at 05:00 |
+| `pi5-kuma-push.sh` | `/usr/local/sbin/pi5-kuma-push.sh` |
 
 ## What a run does
 
@@ -80,8 +81,9 @@ sudo cat /mnt/storage/backups/last-success
 sudo -i restic -r /mnt/storage/backups/restic -p /root/.restic-password snapshots
 ```
 
-A failed run shows as `failed` in `systemctl --failed`. There is no alert yet;
-a push monitor in Uptime Kuma is the next step.
+A failed run shows as `failed` in `systemctl --failed`, and its monitor in Uptime
+Kuma goes down. `pi5-kuma-push.sh` sends the result of all three jobs; setup is in
+[section 5 of the setup guide](../../../docs/pi5-setup.md#5-backup-alerts).
 
 ## Adding an app
 
@@ -98,17 +100,18 @@ a push monitor in Uptime Kuma is the next step.
 Navidrome needs no change: its database volume is picked up automatically, and
 its music is in `/mnt/storage/share`.
 
-## Off-site copy (weekly)
+## Off-site copy (nightly)
 
-Every Sunday at 04:30 `pi5-offsite.sh` copies the **newest** `pi5` snapshot of
-the local repository into a restic repository in a Google Cloud Storage bucket
-(Coldline), at `gs:<bucket>:/pi5`. That is the third copy, the one that
+Every night at 04:30 `pi5-offsite.sh` copies the local snapshots of the last 7
+days that are not there yet into a restic repository in a Google Cloud Storage
+bucket (Coldline), at `gs:<bucket>:/pi5`. So a night that failed is filled in by
+the next one. Then it prunes with the same policy as the local repository. That is the third copy, the one that
 survives the house. It uses the same password file as the local repository.
 
 | File | Installed to |
 |---|---|
 | `pi5-offsite.sh` | `/usr/local/sbin/pi5-offsite.sh` |
-| `pi5-offsite.service`, `pi5-offsite.timer` | `/etc/systemd/system/`. Sundays at 04:30, after `pi5-backup.service` |
+| `pi5-offsite.service`, `pi5-offsite.timer` | `/etc/systemd/system/`. Every night at 04:30, after `pi5-backup.service` |
 
 - The bucket and project names are not in git. They are read from
   `/etc/pi5-backup/offsite.env`, and the Google key from
@@ -118,12 +121,12 @@ survives the house. It uses the same password file as the local repository.
   never overlaps a backup (and a long copy delays that night's backup: the
   nightly run fails with "another backup or check is still running" and tries
   again the next night).
-- The key can **add and read, not delete or overwrite** (only lock files under
-  `pi5/locks/` can be deleted). So the script never runs `forget`, `prune`,
-  `rebuild-index`, `restore` or `check --read-data`: Coldline bills reads and
-  early deletes. Old snapshots stay in the bucket until you prune by hand, see
-  the [off-site restore guide](../../../docs/pi5-offsite-restore.md#4-prune-old-snapshots-by-hand).
-- The first run uploads everything (about 45 GiB), limited to
+- The key can delete, but only under `pi5/`. The bucket's soft delete keeps
+  deleted objects for 7 days, in case the key is stolen.
+- Coldline bills reads, so pruning uses `--repack-cacheable-only`: it removes
+  packs that are wholly unused and never downloads file data. The script also
+  never runs `check --read-data`.
+- The first run uploads everything (about 140 GiB), limited to
   `OFFSITE_LIMIT_KIBS` (default 3000 KiB/s) so Wi-Fi stays usable: it takes
   hours. After that only new data goes up.
 - A remote repository that does not exist is created with the local one's

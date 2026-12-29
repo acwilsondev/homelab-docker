@@ -1,5 +1,5 @@
 [Unit]
-Description=Copy the newest pi5 restic snapshot to Google Cloud Storage
+Description=Copy the pi5 restic snapshots to Google Cloud Storage
 RequiresMountsFor=/mnt/storage
 Wants=network-online.target
 After=network-online.target pi5-backup.service
@@ -7,6 +7,7 @@ After=network-online.target pi5-backup.service
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/pi5-offsite.sh
+ExecStopPost=-/usr/local/sbin/pi5-kuma-push.sh %n
 Nice=10
 IOSchedulingClass=idle
 TimeoutStartSec=24h
