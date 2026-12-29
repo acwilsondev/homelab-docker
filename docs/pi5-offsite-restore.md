@@ -1,7 +1,7 @@
-# Restoring from the off-site backup, and pruning it
+# Restoring from the off-site backup
 
-The weekly job described in the [backup README](../k8s/pi5/backup/README.md#off-site-copy-weekly)
-copies the newest nightly snapshot into a restic repository in a Google Cloud
+The nightly job described in the [backup README](../k8s/pi5/backup/README.md#off-site-copy-nightly)
+copies the snapshots into a restic repository in a Google Cloud
 Storage bucket, at `gs:<bucket>:/pi5`. Use it when the local backup is gone
 too (disk failed, Pi lost). For anything the local repository can still give
 back, use the [normal restore guide](pi5-backup-restore.md): it is free and
@@ -18,8 +18,8 @@ Replace `<bucket>` and `<project>` with the real names (they are in
 
 Coldline charges to read. Rough numbers, check the current price list:
 retrieval about $0.02 per GB and download to the internet about $0.12 per GB.
-So **a few files cost cents; the whole 45 GiB is about $1 of retrieval plus
-about $5 of download.** Reading is billed per pack that restic has to fetch, not
+So **a few files cost cents; the whole 140 GiB is about $3 of retrieval plus
+about $17 of download.** Reading is billed per pack that restic has to fetch, not
 per file, so a restore of a folder can pull more than its size. Do not run
 `restic check --read-data`, `rebuild-index` or `prune` against the bucket on a
 whim: each reads a lot.
@@ -84,8 +84,8 @@ password in place and `apt-get install -y restic`:
 restic restore latest --target /mnt/storage/restore
 ```
 
-This downloads everything (about 45 GiB: roughly $6 and hours on Wi-Fi; wired
-is much faster). Leave `--limit-download` off unless Wi-Fi must stay usable
+This downloads everything (about 140 GiB: roughly $20 and many hours on Wi-Fi;
+wired is much faster). Leave `--limit-download` off unless Wi-Fi must stay usable
 (`--limit-download 3000` is KiB/s). Then put volumes, books and databases back
 from the scratch folder exactly as in
 [section 5 of the restore guide](pi5-backup-restore.md#5-rebuilding-the-cluster),
@@ -93,38 +93,17 @@ and rebuild the local repository by running the first nightly backup
 ([setup guide, section 3](pi5-setup.md#3-backups)). The off-site
 repository is not a replacement for it: keep it as the third copy.
 
-## 4. Prune old snapshots by hand
+## 4. If the off-site copy was deleted
 
-pi5 cannot delete anything in the bucket, by design, so snapshots pile up
-(each Sunday adds one; they share data, so growth is small). Prune from a PC
-**with an admin Google login, a few times a year at most**:
+The bucket keeps deleted objects for 7 days. From a PC with an admin Google
+login, first stop whoever deleted them: disable the key
+([setup guide 4.5](pi5-setup.md#45-rotating-the-key)). Then list what can come
+back, and restore it:
 
 ```bash
-gcloud auth application-default login          # an admin account, not the pi5 key
-export GOOGLE_PROJECT_ID=<project>
-export RESTIC_REPOSITORY=gs:<bucket>:/pi5
-export RESTIC_PASSWORD_FILE=<file holding the repository password>
-unset GOOGLE_APPLICATION_CREDENTIALS
+gcloud storage ls --soft-deleted --recursive 'gs://<bucket>/pi5/**' | head
+gcloud storage restore 'gs://<bucket>/pi5/**' --async
 ```
-
-1. **Make sure nothing is writing.** Check `systemctl list-timers 'pi5-offsite*'`
-   on pi5 so that Sunday 04:30 is not about to run (stop the timer for the
-   duration: `sudo systemctl stop pi5-offsite.timer`), and that
-   `systemctl is-active pi5-offsite.service` says `inactive`. Then
-   `restic list locks`: it should be empty, apart from stale ones from a run
-   that was cut off.
-2. Remove stale locks: `restic unlock` (only locks that have gone stale; add
-   `--remove-all` only if you are sure nothing is running).
-3. See what would go: `restic forget --host pi5 --group-by host --keep-weekly 8 --keep-monthly 12 --dry-run`
-4. Do it: `restic forget --host pi5 --group-by host --keep-weekly 8 --keep-monthly 12 --prune`
-5. `sudo systemctl start pi5-offsite.timer` on pi5, and run
-   `restic snapshots` to see what is left.
-
-**Cost trade-off.** Coldline bills data as if kept for 90 days: deleting
-anything younger still costs the rest of the 90 days, and `--prune` rewrites
-packs, which reads (billed) and uploads. Pruning every few months, with
-`--keep-weekly 8`, means almost everything deleted is already past 90 days, so
-the cost stays at cents. Pruning often is what costs money.
 
 ## 5. Rotating the key
 

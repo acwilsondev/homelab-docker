@@ -5,8 +5,8 @@ arm64, Ubuntu 26.04). Command blocks run on pi5 unless they say otherwise.
 
 To recover a lost pi5: do [section 1](#1-bootstrap-pi5), then put the data back
 with [section 5 of the restore guide](pi5-backup-restore.md#5-rebuilding-the-cluster).
-Then set up the backups again (sections [3](#3-backups) and
-[4](#4-off-site-backup)).
+Then set up the backups again (sections [3](#3-backups),
+[4](#4-off-site-backup) and [5](#5-backup-alerts)).
 
 This was the runbook for the move from `anarchy-pizza`, which is retired. The
 move itself is in git history as `docs/pi5-migration-runbook.md`. **Restoring
@@ -387,11 +387,11 @@ copy them from a Windows checkout: its CRLF line endings make the script fail
 with `No such file or directory`.
 
 ```bash
-sudo apt-get install -y sqlite3 restic
+sudo apt-get install -y sqlite3 restic jq
 mountpoint /mnt/storage   # must succeed before going on
 
 cd k8s/pi5/backup
-sudo install -m 755 pi5-backup.sh /usr/local/sbin/pi5-backup.sh
+sudo install -m 755 pi5-backup.sh pi5-kuma-push.sh /usr/local/sbin/
 sudo install -m 644 pi5-backup.service pi5-backup.timer \
   pi5-backup-check.service pi5-backup-check.timer /etc/systemd/system/
 
@@ -432,10 +432,10 @@ before you rely on it.
 
 ## 4. Off-site backup
 
-A weekly copy of the newest backup snapshot into a restic repository in a
-Google Cloud Storage bucket, so the data survives pi5, its disk or the house.
-What it does is in the [backup README](../k8s/pi5/backup/README.md#off-site-copy-weekly);
-getting data back, and pruning, is in the [off-site restore guide](pi5-offsite-restore.md).
+A nightly copy of the backup snapshots into a restic repository in a Google
+Cloud Storage bucket, with the same retention, so the data survives pi5, its disk or the house.
+What it does is in the [backup README](../k8s/pi5/backup/README.md#off-site-copy-nightly);
+getting data back is in the [off-site restore guide](pi5-offsite-restore.md).
 Install it after section 3 works. In the commands below, replace `<bucket>`,
 `<project>` and `<admin account>`. Never commit the real names or any key.
 
@@ -447,7 +447,7 @@ roles named, so do not run any restic command against those folders.
 ### 4.1 Google side (once, from a PC with an admin login)
 
 The bucket (Coldline, public access blocked) exists. Create a service account
-that can add and read objects, and delete only lock files under `pi5/locks/`:
+that can add and read objects, and delete only under `pi5/`:
 
 ```bash
 gcloud auth login <admin account>
@@ -455,22 +455,26 @@ P=<project>; B=<bucket>
 SA=pi5-offsite-backup@$P.iam.gserviceaccount.com
 
 gcloud iam service-accounts create pi5-offsite-backup --project "$P" \
-  --display-name "pi5 off-site backup (add and read only)"
+  --display-name "pi5 off-site backup"
 
 gcloud storage buckets add-iam-policy-binding "gs://$B" \
   --member "serviceAccount:$SA" --role roles/storage.objectCreator
 gcloud storage buckets add-iam-policy-binding "gs://$B" \
   --member "serviceAccount:$SA" --role roles/storage.objectViewer
 
-# restic creates and deletes small lock files: allow deletes in pi5/locks/ only.
+# Pruning and restic's lock files need deletes: allow them in pi5/ only.
 gcloud storage buckets add-iam-policy-binding "gs://$B" \
   --member "serviceAccount:$SA" --role roles/storage.objectUser \
-  --condition "title=pi5-locks-only,expression=resource.name.startsWith('projects/_/buckets/$B/objects/pi5/locks/')"
+  --condition "title=pi5-folder-only,expression=resource.name.startsWith('projects/_/buckets/$B/objects/pi5/')"
 ```
 
-`objectCreator` cannot overwrite or delete, `objectViewer` reads and lists, and
-the conditional `objectUser` binding is the only delete right. So someone who
-steals the key cannot erase the off-site copy.
+The conditional `objectUser` binding is the only delete right. Someone who steals
+the key can delete the off-site copy, but the bucket's soft delete keeps deleted
+objects for 7 days. Check that it is on:
+
+```bash
+gcloud storage buckets describe "gs://$B" --format='value(soft_delete_policy)'
+```
 
 ### 4.2 The key, created straight onto pi5
 
@@ -510,8 +514,8 @@ systemctl list-timers 'pi5-offsite*'
 
 ### 4.4 First run
 
-Run it by hand instead of waiting for Sunday. **The first run uploads about
-45 GiB over Wi-Fi: it takes hours.** It holds the backup lock the whole time,
+Run it by hand instead of waiting for the night. **The first run uploads about
+140 GiB over Wi-Fi: about 14 hours at the default limit.** It holds the backup lock the whole time,
 so start it in the morning, after a backup has finished, and expect that
 night's backup to be skipped if it is still running.
 
@@ -528,8 +532,8 @@ relying on it:
 sudo cat /mnt/storage/backups/offsite-last-success
 ```
 
-If it fails with `error while unlocking` or a 403, the `pi5/locks/` delete rule
-(4.1) is missing or its condition has a typo.
+If it fails with `error while unlocking` or a 403, the `pi5/` delete rule (4.1)
+is missing or its condition has a typo.
 
 ### 4.5 Rotating the key
 
@@ -543,3 +547,39 @@ gcloud iam service-accounts keys delete <old key id> --iam-account "$SA"
 ```
 
 Do this at least yearly, and at once if pi5 may have been broken into.
+
+## 5. Backup alerts
+
+Each backup job reports how it ended to its own push monitor in Uptime Kuma
+(`pi5-kuma-push.sh`, installed in section 3). A monitor goes down when its job
+fails, or when it hears nothing for its heartbeat interval.
+
+In Uptime Kuma, add three monitors of type **Push**, with 0 retries:
+
+| Monitor | Heartbeat interval | Variable |
+|---|---|---|
+| Backup - Nightly | 93600 s (26 h) | `KUMA_TOKEN_BACKUP` |
+| Backup - Off-site | 100800 s (28 h) | `KUMA_TOKEN_OFFSITE` |
+| Backup - Weekly check | 691200 s (8 days) | `KUMA_TOKEN_CHECK` |
+
+Each one shows a push URL. Put the token, the part between `/api/push/` and
+`?`, in `/etc/pi5-backup/kuma.env`:
+
+```bash
+sudo sh -c 'umask 077; cat > /etc/pi5-backup/kuma.env' <<'ENV'
+KUMA_TOKEN_BACKUP=<token>
+KUMA_TOKEN_OFFSITE=<token>
+KUMA_TOKEN_CHECK=<token>
+ENV
+```
+
+The monitors are only useful with a notification set up in Uptime Kuma
+(Settings, Notifications) and turned on for them. To test one, send a failure
+and then a success:
+
+```bash
+sudo SERVICE_RESULT=test /usr/local/sbin/pi5-kuma-push.sh pi5-backup.service
+sudo SERVICE_RESULT=success /usr/local/sbin/pi5-kuma-push.sh pi5-backup.service
+```
+
+Uptime Kuma runs on pi5, so it cannot report that pi5 itself is down.

@@ -6,6 +6,7 @@ After=k3s.service
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/pi5-backup.sh
+ExecStopPost=-/usr/local/sbin/pi5-kuma-push.sh %n
 Nice=10
 IOSchedulingClass=idle
 TimeoutStartSec=12h
