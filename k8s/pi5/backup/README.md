@@ -3,10 +3,10 @@
 A nightly [restic](https://restic.net) backup of pi5's data disk, to the **same
 disk**. It protects against deleted files, bad upgrades and corrupted data. It
 does **not** protect against the disk failing, the Pi being damaged or theft:
-a second copy somewhere else is a later step.
+that is what the [off-site copy](#off-site-copy-weekly) is for.
 
 This is not managed by Argo CD, because it needs the host disk. The files here
-are installed by hand: see [section 7 of the runbook](../../../docs/pi5-migration-runbook.md#7-backups).
+are installed by hand: see [section 3 of the setup guide](../../../docs/pi5-setup.md#3-backups).
 To get files back, see the [restore guide](../../../docs/pi5-backup-restore.md).
 
 | File | Installed to |
@@ -113,7 +113,7 @@ survives the house. It uses the same password file as the local repository.
 - The bucket and project names are not in git. They are read from
   `/etc/pi5-backup/offsite.env`, and the Google key from
   `/root/.config/pi5-backup/gcs-key.json`. The script refuses to run without
-  either. Setup is in [section 8 of the runbook](../../../docs/pi5-migration-runbook.md#8-off-site-backup).
+  either. Setup is in [section 4 of the setup guide](../../../docs/pi5-setup.md#4-off-site-backup).
 - It takes the same lock as `pi5-backup.sh`, waiting up to 4 hours, so a copy
   never overlaps a backup (and a long copy delays that night's backup: the
   nightly run fails with "another backup or check is still running" and tries

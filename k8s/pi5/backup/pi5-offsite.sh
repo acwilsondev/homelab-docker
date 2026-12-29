@@ -34,8 +34,8 @@ trap on_exit EXIT
 [ "$(id -u)" = 0 ] || [ -n "${OFFSITE_TEST:-}" ] || die "run as root"
 
 STEP="reading the settings"
-[ -s "$ENV_FILE" ] || die "$ENV_FILE is missing or empty (see docs/pi5-migration-runbook.md, section 8)"
-[ -s "$KEY_FILE" ] || die "$KEY_FILE is missing or empty (see docs/pi5-migration-runbook.md, section 8)"
+[ -s "$ENV_FILE" ] || die "$ENV_FILE is missing or empty (see docs/pi5-setup.md, section 4)"
+[ -s "$KEY_FILE" ] || die "$KEY_FILE is missing or empty (see docs/pi5-setup.md, section 4)"
 # The env file is root-owned and in /etc: it holds only OFFSITE_* names.
 unset OFFSITE_BUCKET OFFSITE_PROJECT OFFSITE_PREFIX OFFSITE_LIMIT_KIBS
 # shellcheck disable=SC1090

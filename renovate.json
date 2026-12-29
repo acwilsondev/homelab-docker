@@ -38,14 +38,6 @@
       "automerge": false
     },
     {
-      "description": "vikunja-tagger's CI pushes :latest on every merge to main (SHA tags aren't versions Renovate can order), so track the :latest digest and deploy new builds as soon as they land.",
-      "matchManagers": ["helm-values"],
-      "matchPackageNames": ["ghcr.io/acwilsondev/vikunja-tagger"],
-      "matchUpdateTypes": ["digest"],
-      "automerge": true,
-      "schedule": ["at any time"]
-    },
-    {
       "description": "The vendored Traefik plugin: Renovate only moves the pin, so a person must regenerate the ConfigMap on the branch.",
       "matchPackageNames": ["maxlerebourg/crowdsec-bouncer-traefik-plugin"],
       "automerge": false,

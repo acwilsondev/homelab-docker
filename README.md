@@ -38,14 +38,14 @@ Not scripted here — a single-node k3s install plus Helm and Argo CD, following
 ### 3. Bootstrap Argo CD's root app
 
 ```bash
-kubectl apply -f k8s/argocd/root-app.yaml
+kubectl apply -f k8s/pi5/root-app.yaml
 ```
 
-This is the one manual step — an app-of-apps root `Application` that watches `k8s/apps/` on `main` and auto-syncs (with prune + self-heal) everything under it from then on.
+This is the one manual step — an app-of-apps root `Application` that watches `k8s/apps/` and `k8s/pi5/manifests/` on `main` and auto-syncs (with prune + self-heal) everything under it from then on.
 
 ### 4. Point DNS at your server
 
-Every subdomain used by a Traefik-routed app (`dozzle.${DOMAIN}`, `auth.${DOMAIN}`, etc) needs an A/AAAA record pointing at your server's public IP. Traefik + cert-manager handle TLS automatically (Let's Encrypt, HTTP-01) once a `Certificate`/`ClusterIssuer` and DNS are both in place — see `k8s/apps/ingress/certificate.yaml`. A new app just needs the right `IngressRoute` and correct DNS; the certificate covers it via a shared multi-SAN cert and `TLSStore`.
+Every subdomain used by a Traefik-routed app (`dozzle.${DOMAIN}`, `auth.${DOMAIN}`, etc) needs an A/AAAA record pointing at your server's public IP. Traefik + cert-manager handle TLS automatically (Let's Encrypt, HTTP-01) once a `Certificate`/`ClusterIssuer` and DNS are both in place — see `k8s/pi5/manifests/certificate.yaml`. A new app just needs the right `IngressRoute` and correct DNS; the certificate covers it via a shared multi-SAN cert and `TLSStore`.
 
 See `migration_plan.md` for the full history of how this stack got here — every gotcha hit along the way, both the original NPM→Traefik cutover on Compose and the later Compose→k3s migration.
 
@@ -69,11 +69,10 @@ All apps below are live in k3s (`k8s/apps/<app>/`, except where noted), each its
 | Uptime Kuma | `uptime.${DOMAIN}` | Forward-auth gate |
 | FreshRSS | `news.${DOMAIN}` | Header-auth SSO |
 | Calibre-web | `library.${DOMAIN}` | Header-auth SSO |
-| Open WebUI | `llm.${DOMAIN}` | Header-auth SSO |
 | Navidrome (pi5 only, `k8s/pi5/navidrome/`) | `music.${DOMAIN}` | Header-auth SSO in a browser; its own passwords for phone apps (`/rest/`) |
+| Navidrome | `music.${DOMAIN}` | Header-auth SSO; phone apps use Navidrome's own passwords |
 | Pinry | `pins.${DOMAIN}` | Forward-auth gate, plus its own login to post |
 | Vikunja | `vikunja.${DOMAIN}` | Native OIDC |
-| vikunja-tagger | — (internal only, no ingress) | — (source: [acwilsondev/vikunja-tagger](https://github.com/acwilsondev/vikunja-tagger); webhook worker, auto-labels new Vikunja tasks via Ollama — see `k8s/apps/vikunja-tagger/SETUP.md`) |
 | Vaultwarden | `vault.${DOMAIN}` | None yet (candidate) |
 | Matrix (Synapse) | `matrix.${DOMAIN}` | Native OIDC (Authelia) + native Synapse accounts (registration closed, admin-created) side by side |
 | Element Web | `chat.${DOMAIN}` | — (client only; auth happens against Synapse) |

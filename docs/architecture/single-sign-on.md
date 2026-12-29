@@ -9,7 +9,7 @@ depends on what it natively supports:
 | Pattern | How it works | Apps using it |
 |---|---|---|
 | **Forward-auth gate** | Traefik calls Authelia before every request; the app itself has no auth (or its own login is disabled) | Dozzle, Uptime Kuma, Pinry (which keeps its own login for posting) |
-| **Header-auth SSO** | Authelia forwards a trusted header (`Remote-User`/`Remote-Email`); the app trusts it directly — real single login | FreshRSS, Calibre-web, Open WebUI, Navidrome |
+| **Header-auth SSO** | Authelia forwards a trusted header (`Remote-User`/`Remote-Email`); the app trusts it directly — real single login | FreshRSS, Calibre-web, Navidrome |
 | **Native OIDC** | The app talks to Authelia's OIDC endpoints itself; no forward-auth middleware needed | Vikunja, Matrix (alongside native accounts — see `k8s/apps/matrix-synapse/values.yaml`) |
 
 ## Header-auth is only as safe as the network path
@@ -43,7 +43,7 @@ The policy does not stop the node itself: processes on the host and
 lets only the Traefik pods connect to port 80, with the same exception for
 the node.
 
-**Navidrome** (pi5 only) trusts `Remote-User` from any address in
+**Navidrome** trusts `Remote-User` from any address in
 `ND_EXTAUTH_TRUSTEDSOURCES` (`10.42.0.0/24`, pi5's pod network), on the web UI
 and also on the Subsonic API, where the header alone signs in with no
 password. `k8s/pi5/navidrome/manifests/networkpolicy.yaml` lets only the Traefik
@@ -67,10 +67,6 @@ exists, account creation is reachable only through Authelia. The account gets a
 random password; to use a phone app, set one in Navidrome under your user
 settings. Deleting a user in LLDAP does not delete the Navidrome account, and
 its password keeps working on `/rest/`, so delete it in Navidrome too.
-
-**Open WebUI has no such policy.** It trusts `Remote-Email` from any sender,
-so any pod in the cluster that hosts it can sign in as another user. It
-does not run on pi5.
 
 ## Roles and sessions
 

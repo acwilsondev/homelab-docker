@@ -1,6 +1,4 @@
-# Navidrome runs on pi5 only. anarchy-pizza syncs everything under k8s/apps,
-# so this app lives under k8s/pi5 and this Application is applied by pi5's
-# root app.
+# Navidrome's values and manifests are in k8s/pi5/navidrome/.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

@@ -1,5 +1,4 @@
-# pi5's app-of-apps root. Shares k8s/apps with anarchy-pizza, minus what pi5
-# replaces or does not run. Never apply this on anarchy-pizza.
+# The app-of-apps root. Applied once by hand; see docs/pi5-setup.md, 1.7.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -13,7 +12,6 @@ spec:
       path: k8s/apps
       directory:
         recurse: true
-        exclude: '{webui/*,vikunja-tagger/*,ingress/certificate.yaml,ingress/header-auth-apps.yaml,argocd/tailscale-service.yaml,lldap/tailscale-service.yaml}'
     - repoURL: git@github.com:acwilsondev/homelab-docker.git
       targetRevision: main
       path: k8s/pi5/manifests
