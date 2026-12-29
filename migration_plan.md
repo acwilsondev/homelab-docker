@@ -29,6 +29,7 @@ happened. This file is just the index.
 19. [2026-12-16 — Add Navidrome on pi5](docs/architecture_record/2026-12-16-add-navidrome.md) — the music library, in a browser and in phone apps, with one route that skips Authelia.
 20. [2026-12-28 — Add Pinry](docs/architecture_record/2026-12-28-add-pinry.md) — an image board behind Authelia.
 21. [2026-12-28 — Remove SearXNG](docs/architecture_record/2026-12-28-remove-searxng.md) — Open WebUI loses web search; the namespace is deleted by hand.
+22. [2026-12-29 — Remove Homarr](docs/architecture_record/2026-12-29-remove-homarr.md) — the dashboard was not worth its memory; the namespace is deleted by hand.
 
 Real production incidents (outages, root cause, fix, follow-up) are
 tracked separately under `docs/incidents/`, not here — several of the

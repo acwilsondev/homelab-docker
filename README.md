@@ -74,7 +74,6 @@ All apps below are live in k3s (`k8s/apps/<app>/`, except where noted), each its
 | Pinry | `pins.${DOMAIN}` | Forward-auth gate, plus its own login to post |
 | Vikunja | `vikunja.${DOMAIN}` | Native OIDC |
 | vikunja-tagger | — (internal only, no ingress) | — (source: [acwilsondev/vikunja-tagger](https://github.com/acwilsondev/vikunja-tagger); webhook worker, auto-labels new Vikunja tasks via Ollama — see `k8s/apps/vikunja-tagger/SETUP.md`) |
-| Homarr | `homarr.${DOMAIN}` | Native OIDC |
 | Vaultwarden | `vault.${DOMAIN}` | None yet (candidate) |
 | Matrix (Synapse) | `matrix.${DOMAIN}` | Native OIDC (Authelia) + native Synapse accounts (registration closed, admin-created) side by side |
 | Element Web | `chat.${DOMAIN}` | — (client only; auth happens against Synapse) |

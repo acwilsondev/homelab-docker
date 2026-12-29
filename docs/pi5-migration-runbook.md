@@ -39,7 +39,6 @@ Names only. All exist on anarchy-pizza today unless marked new.
 | `authelia` | `authelia-secrets`, `authelia-identity-providers` |
 | `cert-manager` | `letsencrypt-account-key` |
 | `freshrss` | `freshrss-secrets` |
-| `homarr` | `homarr-secrets`, `homarr-oidc-secrets` |
 | `lldap` | `lldap-secrets`, `lldap-bootstrap-users` |
 | `matrix` | `matrix-oidc-providers`, `matrix-oidc-secrets`, `matrix-postgres-secrets`, `matrix-redis-secrets`, `matrix-synapse-signingkey` |
 | `tailscale` | `operator-oauth` |
@@ -205,7 +204,7 @@ sudo install linux-arm64/helm /usr/local/bin/helm
 
 ```bash
 for ns in argocd cert-manager tailscale traefik authelia calibre-web crowdsec \
-  dozzle freshrss homarr lldap matrix uptime-kuma vaultwarden vikunja; do
+  dozzle freshrss lldap matrix uptime-kuma vaultwarden vikunja; do
   kubectl create namespace "$ns"
 done
 
@@ -253,7 +252,6 @@ copy() { # kind namespace name
 }
 for s in authelia/authelia-secrets authelia/authelia-identity-providers \
   cert-manager/letsencrypt-account-key freshrss/freshrss-secrets \
-  homarr/homarr-secrets homarr/homarr-oidc-secrets \
   lldap/lldap-secrets lldap/lldap-bootstrap-users \
   matrix/matrix-oidc-providers matrix/matrix-oidc-secrets \
   matrix/matrix-postgres-secrets matrix/matrix-redis-secrets \
@@ -375,7 +373,7 @@ kubectl -n authelia rollout restart deploy/authelia
 
 | Data | How |
 |---|---|
-| Volumes `authelia-data`, `calibre-web-config`, `freshrss-data`, `freshrss-extensions`, `homarr-appdata`, `lldap-data`, `matrix-synapse`, `uptime-kuma-data`, `vaultwarden-data-vaultwarden-0`, `vikunja-files` | tar of the volume directory |
+| Volumes `authelia-data`, `calibre-web-config`, `freshrss-data`, `freshrss-extensions`, `lldap-data`, `matrix-synapse`, `uptime-kuma-data`, `vaultwarden-data-vaultwarden-0`, `vikunja-files` | tar of the volume directory |
 | `vikunja` database (12 MB), `synapse` database (19 MB) | `pg_dump` and `pg_restore`. Raw files are not safe across x86 and ARM |
 | `/storage/media/books` (39 GB) | rsync |
 | Not copied: CrowdSec volumes | rebuilt |
@@ -412,7 +410,7 @@ for a in $(kubectl -n argocd get applications -o name); do
   kubectl -n argocd patch "$a" --type merge -p "$off"
 done
 
-for d in authelia/authelia calibre-web/calibre-web freshrss/freshrss homarr/homarr \
+for d in authelia/authelia calibre-web/calibre-web freshrss/freshrss \
   lldap/lldap matrix/matrix-synapse uptime-kuma/uptime-kuma vikunja/vikunja; do
   kubectl -n "${d%/*}" scale deploy "${d#*/}" --replicas=0
 done
@@ -432,7 +430,7 @@ umask 077
 out=/home/aaron/pi5-export
 rm -rf "$out"; mkdir -p "$out"
 for c in authelia_authelia-data calibre-web_calibre-web-config freshrss_freshrss-data \
-  freshrss_freshrss-extensions homarr_homarr-appdata lldap_lldap-data matrix_matrix-synapse \
+  freshrss_freshrss-extensions lldap_lldap-data matrix_matrix-synapse \
   uptime-kuma_uptime-kuma-data \
   vaultwarden_vaultwarden-data-vaultwarden-0 vikunja_vikunja-files; do
   dirs=(/var/lib/rancher/k3s/storage/pvc-*_"$c")
@@ -533,14 +531,14 @@ DNS and the router stay on anarchy-pizza throughout.
 4. On one computer only, add to its hosts file:
 
     ```text
-    192.168.4.113 auth.anarchy.pizza dozzle.anarchy.pizza uptime.anarchy.pizza news.anarchy.pizza library.anarchy.pizza vault.anarchy.pizza vikunja.anarchy.pizza homarr.anarchy.pizza matrix.anarchy.pizza chat.anarchy.pizza
+    192.168.4.113 auth.anarchy.pizza dozzle.anarchy.pizza uptime.anarchy.pizza news.anarchy.pizza library.anarchy.pizza vault.anarchy.pizza vikunja.anarchy.pizza matrix.anarchy.pizza chat.anarchy.pizza
     ```
 
 5. Check, in a private browser window:
 
     - The certificate is valid on every name.
     - Authelia login, then Dozzle, Uptime Kuma, FreshRSS, Calibre-web.
-    - OIDC sign-in on Vikunja, Homarr and Matrix (through Element).
+    - OIDC sign-in on Vikunja and Matrix (through Element).
     - Vaultwarden unlock, and opening an attachment.
     - Old data is there: tasks, messages, media, feeds, books.
     - `http://lldap-pi5:17170` and `https://argocd-pi5` over Tailscale.
