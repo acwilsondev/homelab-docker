@@ -32,6 +32,11 @@
       "automerge": true
     },
     {
+      "description": "BandcampSync is merged by hand: it holds the Bandcamp cookie, and run.py depends on its log wording.",
+      "matchPackageNames": ["ghcr.io/meeb/bandcampsync"],
+      "automerge": false
+    },
+    {
       "description": "Major updates always open a PR for manual review.",
       "matchManagers": ["helm-values", "argocd"],
       "matchUpdateTypes": ["major"],

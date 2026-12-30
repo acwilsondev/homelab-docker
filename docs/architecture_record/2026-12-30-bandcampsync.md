@@ -37,6 +37,7 @@ has run on the cluster yet: the first run is in
 
 - The nightly and off-site backups include the downloads, since they are in the
   share.
-- Renovate updates the image tag like any other app's, and auto-merges minor
-  and patch releases. The wrapper reads BandcampSync's log lines, so a release
-  that rewords them would let item failures pass as success.
+- Renovate opens a PR for every new image tag but never auto-merges it
+  (`renovate.json`): the job holds the Bandcamp cookie, and the wrapper reads
+  BandcampSync's log lines, so a release that rewords them would let item
+  failures pass as success. Check both before merging.
