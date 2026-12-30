@@ -71,7 +71,6 @@ All apps below are live in k3s (`k8s/apps/<app>/`, except where noted), each its
 | Calibre-web | `library.${DOMAIN}` | Header-auth SSO |
 | Navidrome (pi5 only, `k8s/pi5/navidrome/`) | `music.${DOMAIN}` | Header-auth SSO in a browser; its own passwords for phone apps (`/rest/`) |
 | Navidrome | `music.${DOMAIN}` | Header-auth SSO; phone apps use Navidrome's own passwords |
-| Pinry | `pins.${DOMAIN}` | Forward-auth gate, plus its own login to post |
 | Vikunja | `vikunja.${DOMAIN}` | Native OIDC |
 | Vaultwarden | `vault.${DOMAIN}` | None yet (candidate) |
 | Matrix (Synapse) | `matrix.${DOMAIN}` | Native OIDC (Authelia) + native Synapse accounts (registration closed, admin-created) side by side |
