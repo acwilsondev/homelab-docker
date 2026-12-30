@@ -24,3 +24,6 @@ node_modules/
 
 # Worktrees used for isolated agent work
 .worktrees/
+
+# Python bytecode
+__pycache__/
