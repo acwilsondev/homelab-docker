@@ -54,3 +54,22 @@ spec:
         - name: crowdsec-bouncer
           namespace: traefik
   tls: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: pecking-order
+  namespace: pecking-order
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`rank.anarchy.pizza`)
+      kind: Rule
+      services:
+        - name: pecking-order
+          port: 3000
+      middlewares:
+        - name: crowdsec-bouncer
+          namespace: traefik
+  tls: {}

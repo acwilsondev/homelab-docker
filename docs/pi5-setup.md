@@ -30,6 +30,7 @@ them back.
 | `freshrss` | `freshrss-secrets` |
 | `lldap` | `lldap-secrets`, `lldap-bootstrap-users` |
 | `matrix` | `matrix-oidc-providers`, `matrix-oidc-secrets`, `matrix-postgres-secrets`, `matrix-redis-secrets`, `matrix-synapse-signingkey` |
+| `pecking-order` | `pecking-order-secrets`, `pecking-order-oidc-secrets`, `pecking-order-postgres-secrets` |
 | `tailscale` | `operator-oauth` |
 | `traefik` | `crowdsec-bouncer-key`, `anarchy-pizza-tls` |
 | `vikunja` | `vikunja-secrets`, `vikunja-oidc-secrets`, `vikunja-postgres-secrets` |
@@ -188,7 +189,8 @@ sudo install linux-arm64/helm /usr/local/bin/helm
 
 ```bash
 for ns in argocd cert-manager tailscale traefik authelia calibre-web crowdsec \
-  dozzle freshrss lldap matrix navidrome uptime-kuma vaultwarden vikunja; do
+  dozzle freshrss lldap matrix navidrome pecking-order uptime-kuma vaultwarden \
+  vikunja; do
   kubectl create namespace "$ns"
 done
 
@@ -240,11 +242,13 @@ sudo cat "$s" | jq '
    "matrix/matrix-synapse-signingkey", "tailscale/operator-oauth",
    "traefik/crowdsec-bouncer-key", "traefik/anarchy-pizza-tls",
    "vikunja/vikunja-secrets", "vikunja/vikunja-oidc-secrets",
-   "vikunja/vikunja-postgres-secrets"] as $want
+   "vikunja/vikunja-postgres-secrets", "pecking-order/pecking-order-secrets",
+   "pecking-order/pecking-order-oidc-secrets",
+   "pecking-order/pecking-order-postgres-secrets"] as $want
   | {apiVersion: "v1", kind: "List", items: [.items[]
       | select("\(.metadata.namespace)/\(.metadata.name)" | IN($want[]))
       | .metadata |= {name, namespace, labels}]}' |
-  kubectl apply --server-side --force-conflicts -f -   # 18 secrets
+  kubectl apply --server-side --force-conflicts -f -   # 21 secrets
 
 kubectl -n lldap create configmap lldap-bootstrap-groups \
   --from-literal=admins.json='{"name": "admins"}' \
@@ -355,11 +359,11 @@ done
 
 for d in authelia/authelia calibre-web/calibre-web freshrss/freshrss \
   lldap/lldap matrix/matrix-synapse navidrome/navidrome \
-  uptime-kuma/uptime-kuma vikunja/vikunja; do
+  uptime-kuma/uptime-kuma vikunja/vikunja pecking-order/pecking-order; do
   kubectl -n "${d%/*}" scale deploy "${d#*/}" --replicas=0
 done
 kubectl -n vaultwarden scale statefulset vaultwarden --replicas=0
-kubectl get pods -A   # wait until those are gone; both postgres pods stay up
+kubectl get pods -A   # wait until those are gone; the postgres pods stay up
 ```
 
 To start them again, apply the root app. It resets each child's sync policy and
