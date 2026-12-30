@@ -698,7 +698,7 @@ A run stops after 12 hours. What it finished stays on the list, so the next run
 carries on. Then delete the jobs:
 
 ```bash
-kubectl -n bandcampsync delete job dry-run test-run full-run
+kubectl -n bandcampsync delete job dry-run test-run full-run --ignore-not-found
 ```
 
 ### 6.3 Day to day
