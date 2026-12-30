@@ -25,7 +25,7 @@ To get files back, see the [restore guide](../../../docs/pi5-backup-restore.md).
    - a `sqlite3 .backup` copy of every SQLite file under the cluster volumes
      and `/mnt/storage/cluster/storage`, found by the `SQLite format 3` file
      header, not by name. Each copy must pass `PRAGMA integrity_check`.
-   - a `pg_dump -Fc` of the `vikunja` and `matrix` databases.
+   - a `pg_dump -Fc` of the `vikunja`, `matrix` and `pecking-order` databases.
    - all Kubernetes secrets (`kubectl get secrets -A -o json`). **This file
      holds every secret in the cluster in plain base64**: it is why the
      restic repository is encrypted and why the password matters.
@@ -33,8 +33,8 @@ To get files back, see the [restore guide](../../../docs/pi5-backup-restore.md).
    (books), `/mnt/storage/share` and the staging folder. The live SQLite files
    and their `-wal`, `-shm` and `-journal` files are left out, since a plain
    copy of a database in use can be torn. Also left out: the raw Postgres data
-   dirs `matrix-postgresql-data` and `vikunja-postgres-data` (the dumps cover
-   them). The repository, the k3s program files, the swapfile and `lost+found`
+   dirs `matrix-postgresql-data`, `vikunja-postgres-data` and
+   `pecking-order-postgres-data` (the dumps cover them). The repository, the k3s program files, the swapfile and `lost+found`
    are never in the paths.
 4. Runs `restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune`.
    A day can count as daily and weekly at once, so expect 12 to 17 restore points.

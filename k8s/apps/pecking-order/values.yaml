@@ -1,0 +1,101 @@
+controllers:
+  pecking-order:
+    annotations:
+      argocd.argoproj.io/sync-options: Replace=true
+    containers:
+      main:
+        image:
+          repository: ghcr.io/acwilsondev/pecking-order
+          # CI tags every main build with its full commit hash.
+          tag: "4d870e3691e08a0cffe2d3f77cb2b0711e936e9e"
+        env:
+          ORIGIN: "https://rank.anarchy.pizza"
+          OIDC_ISSUER: "https://auth.anarchy.pizza"
+          OIDC_CLIENT_ID: pecking-order
+          OIDC_NAME: Authelia
+          # Sign-in is through Authelia only. Members of "admins" are app
+          # admins, the app's default for OIDC_ADMIN_GROUP.
+          PASSWORD_LOGIN: "false"
+        envFrom:
+          - secretRef:
+              name: pecking-order-secrets
+          - secretRef:
+              name: pecking-order-oidc-secrets
+        probes:
+          # The app migrates its database before it listens.
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: 3000
+              periodSeconds: 5
+              failureThreshold: 60
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: 3000
+              periodSeconds: 10
+              timeoutSeconds: 5
+          # TCP on purpose: /healthz fails when Postgres is down, and
+          # restarting the app would not bring Postgres back.
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              tcpSocket:
+                port: 3000
+              periodSeconds: 10
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            memory: 512Mi
+
+  postgresql:
+    annotations:
+      argocd.argoproj.io/sync-options: Replace=true
+    containers:
+      main:
+        image:
+          repository: postgres
+          tag: "18"
+        envFrom:
+          - secretRef:
+              name: pecking-order-postgres-secrets
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            memory: 256Mi
+
+service:
+  pecking-order:
+    controller: pecking-order
+    ports:
+      http:
+        port: 3000
+  postgresql:
+    controller: postgresql
+    ports:
+      postgres:
+        port: 5432
+
+persistence:
+  postgres-data:
+    type: persistentVolumeClaim
+    # With only one claim app-template names it after the release. The backup
+    # script skips this volume by name, so pin it.
+    forceRename: pecking-order-postgres-data
+    accessMode: ReadWriteOnce
+    size: 2Gi
+    advancedMounts:
+      postgresql:
+        main:
+          - path: /var/lib/postgresql

@@ -72,6 +72,7 @@ All apps below are live in k3s (`k8s/apps/<app>/`, except where noted), each its
 | Navidrome (pi5 only, `k8s/pi5/navidrome/`) | `music.${DOMAIN}` | Header-auth SSO in a browser; its own passwords for phone apps (`/rest/`) |
 | Navidrome | `music.${DOMAIN}` | Header-auth SSO; phone apps use Navidrome's own passwords |
 | Vikunja | `vikunja.${DOMAIN}` | Native OIDC |
+| Pecking Order | `rank.${DOMAIN}` | Native OIDC |
 | Vaultwarden | `vault.${DOMAIN}` | None yet (candidate) |
 | Matrix (Synapse) | `matrix.${DOMAIN}` | Native OIDC (Authelia) + native Synapse accounts (registration closed, admin-created) side by side |
 | Element Web | `chat.${DOMAIN}` | — (client only; auth happens against Synapse) |

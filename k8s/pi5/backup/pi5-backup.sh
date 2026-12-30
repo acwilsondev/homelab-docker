@@ -36,11 +36,13 @@ export TMPDIR=$BACKUP_ROOT/tmp
 SKIP_VOLUMES=(
   matrix_matrix-postgresql-data
   vikunja_vikunja-postgres-data
+  pecking-order_pecking-order-postgres-data
 )
 # <namespace>/<deployment> of each Postgres, dumped with pg_dump.
 POSTGRES=(
   vikunja/vikunja-postgresql
   matrix/matrix-postgresql
+  pecking-order/pecking-order-postgresql
 )
 
 STEP=starting

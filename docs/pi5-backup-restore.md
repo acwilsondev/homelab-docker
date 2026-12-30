@@ -118,10 +118,11 @@ kubectl apply -f k8s/pi5/root-app.yaml
 kubectl -n argocd get applications     # all Synced and Healthy
 ```
 
-## 3. Postgres (Vikunja, Matrix)
+## 3. Postgres (Vikunja, Matrix, Pecking Order)
 
 The dumps are in `staging/postgres/<namespace>-<deployment>.dump`
-(`vikunja-vikunja-postgresql.dump`, `matrix-matrix-postgresql.dump`).
+(`vikunja-vikunja-postgresql.dump`, `matrix-matrix-postgresql.dump`,
+`pecking-order-pecking-order-postgresql.dump`).
 Stop the apps that use the database, but leave the Postgres pod running, as in
 the example above. Then restore the dump. This deletes what is in the database
 now:
@@ -132,6 +133,8 @@ restic restore latest --target /mnt/storage/restore \
 dump=/mnt/storage/restore/mnt/storage/backups/staging/postgres/vikunja-vikunja-postgresql.dump
 ns=vikunja; d=deploy/vikunja-postgresql; opts=''
 # Matrix needs: ns=matrix; d=deploy/matrix-postgresql; opts='-T template0 -E UTF8 --lc-collate=C --lc-ctype=C'
+# Pecking Order: ns=pecking-order; d=deploy/pecking-order-postgresql; opts=''
+#   and dump=.../staging/postgres/pecking-order-pecking-order-postgresql.dump
 kubectl -n "$ns" exec "$d" -- sh -c "dropdb -U \"\$POSTGRES_USER\" --force \"\$POSTGRES_DB\" && createdb -U \"\$POSTGRES_USER\" $opts \"\$POSTGRES_DB\""
 kubectl -n "$ns" exec -i "$d" -- \
   sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --exit-on-error' < "$dump"
