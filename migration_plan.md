@@ -32,6 +32,7 @@ happened. This file is just the index.
 22. [2026-12-29 — Remove Homarr](docs/architecture_record/2026-12-29-remove-homarr.md) — the dashboard was not worth its memory; the namespace is deleted by hand.
 23. [2026-12-29 — Retire anarchy-pizza](docs/architecture_record/2026-12-29-retire-anarchy-pizza.md) — pi5 is the only cluster; Open WebUI and vikunja-tagger are gone.
 24. [2026-12-29 — Nightly off-site backups that prune themselves](docs/architecture_record/2026-12-29-nightly-offsite-with-pruning.md) — same retention as the local backup, and failures reach Uptime Kuma.
+25. [2026-12-30 — Download Bandcamp purchases nightly](docs/architecture_record/2026-12-30-bandcampsync.md) — new purchases land in the music share; nothing downloads until a skip list exists.
 
 Real production incidents (outages, root cause, fix, follow-up) are
 tracked separately under `docs/incidents/`, not here — several of the

@@ -1,0 +1,33 @@
+# Nightly BandcampSync: new purchases land in the music share that Navidrome
+# reads. See docs/pi5-setup.md, section 6.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: bandcampsync
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://bjw-s-labs.github.io/helm-charts
+      chart: app-template
+      targetRevision: 5.4.0
+      helm:
+        valueFiles:
+          - $values/k8s/apps/bandcampsync/values.yaml
+        # The wrapper goes into the ConfigMap straight from the file, so
+        # there is no second copy to keep in step.
+        fileParameters:
+          - name: configMaps.script.data.run\.py
+            path: $values/k8s/apps/bandcampsync/run.py
+    - repoURL: git@github.com:acwilsondev/homelab-docker.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: bandcampsync
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

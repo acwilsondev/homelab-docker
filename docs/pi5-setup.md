@@ -26,6 +26,7 @@ them back.
 |---|---|
 | `argocd` | `homelab-docker-repo` (the repository deploy key) |
 | `authelia` | `authelia-secrets`, `authelia-identity-providers` |
+| `bandcampsync` | `bandcampsync-secrets` |
 | `cert-manager` | `letsencrypt-account-key` |
 | `freshrss` | `freshrss-secrets` |
 | `lldap` | `lldap-secrets`, `lldap-bootstrap-users` |
@@ -187,8 +188,8 @@ sudo install linux-arm64/helm /usr/local/bin/helm
 ```
 
 ```bash
-for ns in argocd cert-manager tailscale traefik authelia calibre-web crowdsec \
-  dozzle freshrss lldap matrix navidrome pinry uptime-kuma vaultwarden vikunja; do
+for ns in argocd cert-manager tailscale traefik authelia bandcampsync calibre-web \
+  crowdsec dozzle freshrss lldap matrix navidrome pinry uptime-kuma vaultwarden vikunja; do
   kubectl create namespace "$ns"
 done
 
@@ -233,6 +234,7 @@ s=/mnt/storage/backups/staging/kubernetes/secrets.json
 sudo cat "$s" | jq '
   ["argocd/homelab-docker-repo",
    "authelia/authelia-secrets", "authelia/authelia-identity-providers",
+   "bandcampsync/bandcampsync-secrets",
    "cert-manager/letsencrypt-account-key", "freshrss/freshrss-secrets",
    "lldap/lldap-secrets", "lldap/lldap-bootstrap-users",
    "matrix/matrix-oidc-providers", "matrix/matrix-oidc-secrets",
@@ -244,7 +246,7 @@ sudo cat "$s" | jq '
   | {apiVersion: "v1", kind: "List", items: [.items[]
       | select("\(.metadata.namespace)/\(.metadata.name)" | IN($want[]))
       | .metadata |= {name, namespace, labels}]}' |
-  kubectl apply --server-side --force-conflicts -f -   # 18 secrets
+  kubectl apply --server-side --force-conflicts -f -   # 19 secrets
 
 kubectl -n lldap create configmap lldap-bootstrap-groups \
   --from-literal=admins.json='{"name": "admins"}' \
@@ -583,3 +585,146 @@ sudo SERVICE_RESULT=success /usr/local/sbin/pi5-kuma-push.sh pi5-backup.service
 ```
 
 Uptime Kuma runs on pi5, so it cannot report that pi5 itself is down.
+
+## 6. Bandcamp downloads
+
+A nightly CronJob (`k8s/apps/bandcampsync/`) runs at 06:00 Denver time and puts
+new Bandcamp purchases, as 320 kbps MP3s, in
+`/mnt/storage/share/music/Bandcamp`, which Navidrome reads. It never writes in
+`music/Library`.
+
+**It downloads nothing until `/config/ignores.txt` on its volume names at least
+one item.** That list holds the ids of what you already have, and each download
+adds to it.
+
+### 6.1 Before the app first syncs
+
+The folder, owned by the Samba group `sambanas` (gid 983) that the job runs as:
+
+```bash
+sudo mkdir -p /mnt/storage/share/music/Bandcamp
+sudo chgrp sambanas /mnt/storage/share/music/Bandcamp
+sudo chmod 2775 /mnt/storage/share/music/Bandcamp
+getent group sambanas   # must show gid 983
+```
+
+In Uptime Kuma, add a monitor of type **Push** named `Bandcamp sync`, heartbeat
+interval 93600 s (26 h), 0 retries. Its token is the part of the push URL
+between `/api/push/` and `?`.
+
+Get the cookie: log in to bandcamp.com in a browser, then export its cookies to
+`cookies.txt` (Netscape format), or copy the value of the page's `Cookie` request
+header from the developer tools into that file. **It gives full access to the
+account.** Copy it to pi5 (`scp cookies.txt pi5:cookies.txt`) and delete the
+local file. Then, on pi5:
+
+```bash
+kubectl get namespace bandcampsync || kubectl create namespace bandcampsync
+read -rsp 'Kuma push token: ' t; echo
+kubectl -n bandcampsync create secret generic bandcampsync-secrets \
+  --from-file=cookies.txt="$HOME/cookies.txt" \
+  --from-file=KUMA_TOKEN=<(printf %s "$t")
+unset t; shred -u ~/cookies.txt
+```
+
+### 6.2 First run
+
+After Argo CD has synced, `kubectl -n bandcampsync get cronjob` shows the job.
+The app stays `Progressing` until the first pod creates the volume. A nightly
+run before the list exists refuses and turns the monitor down.
+
+The jobs below are started by hand, and Kubernetes does not stop them from
+overlapping the nightly one. Do not start or leave one running across 06:00
+Denver time: two runs would overwrite each other's `ignores.txt`.
+
+**Dry run.** It lists what would be downloaded, with ids, and changes nothing:
+
+```bash
+kubectl -n bandcampsync create job dry-run --from=cronjob/bandcampsync \
+    --dry-run=client -o yaml |
+  kubectl set env --local -f - DRY_RUN=1 -o yaml |
+  kubectl -n bandcampsync apply -f -
+# If this times out, the job failed: the log says why.
+kubectl -n bandcampsync wait --for=condition=complete job/dry-run --timeout=30m
+kubectl -n bandcampsync logs job/dry-run > ~/bandcamp-dry-run.log
+grep 'DRY RUN: would download' ~/bandcamp-dry-run.log
+```
+
+**The skip list.** Match that list against the artist, album and title tags of
+the music you already have, and count your local tracks for each match, so that
+an album you only partly have is not skipped without you noticing. Check the
+result yourself. Then write `ignores.txt`, one item per line:
+
+```text
+1234567890  # Artist / Album
+```
+
+Put it on the volume:
+
+```bash
+dir=$(kubectl get pv -o jsonpath='{range .items[?(@.spec.claimRef.namespace=="bandcampsync")]}{.spec.hostPath.path}{.spec.local.path}{end}')
+echo "$dir"   # must not be empty
+sudo install -o 999 -g 983 -m 664 ignores.txt "$dir/ignores.txt"
+```
+
+**Test with the newest missing purchase.** `UNTIL_DATE` stops at purchases made
+before that day (GMT). Take the date from your Bandcamp purchases page:
+
+```bash
+kubectl -n bandcampsync create job test-run --from=cronjob/bandcampsync \
+    --dry-run=client -o yaml |
+  kubectl set env --local -f - UNTIL_DATE=YYYY-MM-DD -o yaml |   # replace
+  kubectl -n bandcampsync apply -f -
+kubectl -n bandcampsync wait --for=condition=ready pod -l job-name=test-run
+kubectl -n bandcampsync logs -f job/test-run
+find /mnt/storage/share/music/Bandcamp -name '*.mp3' -exec stat -c '%u:%g %a %n' {} +
+find /mnt/storage/share/music/Bandcamp -name '*.mp3' -exec file {} +
+```
+
+The files must be `999:983`, `664` and 320 kbps, show up in Navidrome, and the
+monitor must be up.
+
+**Full run.** Note the size of the library first, and check afterwards that it
+is unchanged:
+
+```bash
+find /mnt/storage/share/music/Library -type f -printf '%s\n' | awk '{n++; s+=$1} END {print n, s}'
+kubectl -n bandcampsync create job full-run --from=cronjob/bandcampsync
+kubectl -n bandcampsync wait --for=condition=ready pod -l job-name=full-run
+kubectl -n bandcampsync logs -f job/full-run
+```
+
+A run stops after 12 hours. What it finished stays on the list, so the next run
+carries on. Then delete the jobs:
+
+```bash
+kubectl -n bandcampsync delete job dry-run test-run full-run
+```
+
+### 6.3 Day to day
+
+The monitor goes down when the job fails: an expired cookie, an album that did
+not download, or no run at all. The log of the last failed job says which:
+
+```bash
+kubectl -n bandcampsync get jobs
+kubectl -n bandcampsync logs job/<name>
+```
+
+**Replacing an expired cookie.** Make a new `cookies.txt` as in 6.1, copy it to
+pi5, then:
+
+```bash
+printf '{"data":{"cookies.txt":"%s"}}' "$(base64 -w0 < ~/cookies.txt)" |
+  kubectl -n bandcampsync patch secret bandcampsync-secrets --type merge --patch-file /dev/stdin
+shred -u ~/cookies.txt
+kubectl -n bandcampsync create job check --from=cronjob/bandcampsync
+```
+
+**Downloading something again.** Remove its line from `ignores.txt`, delete its
+folder, and delete `.bandcampsync-state.json` in the Bandcamp folder, which
+records how far into the collection the last run looked.
+
+**After rebuilding the cluster.** The volume is only created when a pod first
+uses it, so do a dry run before restoring volumes, or write `ignores.txt` from
+the restored copy by hand.

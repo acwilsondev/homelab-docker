@@ -1,0 +1,97 @@
+# The Secret bandcampsync-secrets (cookies.txt, KUMA_TOKEN) is made by hand,
+# see docs/pi5-setup.md, section 6. Nothing downloads until /config/ignores.txt
+# lists what to skip.
+controllers:
+  main:
+    type: cronjob
+    cronjob:
+      # Backups run at 03:00, the Sunday check at 05:00.
+      schedule: "0 6 * * *"
+      timeZone: America/Denver
+      concurrencyPolicy: Forbid
+      backoffLimit: 0
+      # 12 hours, for the first run.
+      activeDeadlineSeconds: 43200
+    pod:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        # sambanas, the group of the music share.
+        runAsGroup: 983
+        fsGroup: 983
+    containers:
+      main:
+        image:
+          repository: ghcr.io/meeb/bandcampsync
+          tag: v0.9.0
+        # Replaces the image's entrypoint, which needs root.
+        command: ["python3", "/scripts/run.py"]
+        env:
+          EXIT_AFTER_RUN: "1"
+          FORMAT: mp3-320
+          COOKIES_FILE: /secrets/cookies.txt
+          IGNORES_FILE: /config/ignores.txt
+          DIRECTORY: /downloads
+          TEMP_DIR: /tmp
+          HOME: /tmp
+          TZ: America/Denver
+          KUMA_URL: http://uptime-kuma.uptime-kuma.svc.cluster.local:3001
+          KUMA_TOKEN:
+            valueFrom:
+              secretKeyRef:
+                name: bandcampsync-secrets
+                key: KUMA_TOKEN
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+        resources:
+          requests:
+            cpu: 10m
+            memory: 128Mi
+          limits:
+            memory: 1Gi
+
+# run.py is added by application.yaml.
+configMaps:
+  script: {}
+
+persistence:
+  # The skip list: what is already in the library or downloaded.
+  config:
+    type: persistentVolumeClaim
+    accessMode: ReadWriteOnce
+    size: 1Gi
+    globalMounts:
+      - path: /config
+  downloads:
+    type: hostPath
+    hostPath: /mnt/storage/share/music/Bandcamp
+    # The pod does not start if the folder is missing.
+    hostPathType: Directory
+    globalMounts:
+      - path: /downloads
+  # The zip being downloaded and its unpacked files.
+  tmp:
+    type: emptyDir
+    sizeLimit: 10Gi
+    globalMounts:
+      - path: /tmp
+  # The Bandcamp cookie: full access to the account.
+  cookies:
+    type: secret
+    name: bandcampsync-secrets
+    defaultMode: 0440
+    items:
+      - key: cookies.txt
+        path: cookies.txt
+    globalMounts:
+      - path: /secrets
+        readOnly: true
+  script:
+    type: configMap
+    identifier: script
+    globalMounts:
+      - path: /scripts
+        readOnly: true

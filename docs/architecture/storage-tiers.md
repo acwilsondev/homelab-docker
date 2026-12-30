@@ -4,7 +4,9 @@
   configs).
 - `hostPath` straight at the physical bulk-storage disk for large data
   that needs to stay off the OS/root volume (Calibre-web's book library,
-  and Navidrome's music, mounted read-only from the Samba share).
+  and Navidrome's music, mounted read-only from the Samba share). BandcampSync
+  writes only to the share's `music/Bandcamp` folder; `music/Library` belongs to
+  Syncthing. Its list of what to skip is on a PVC.
 
 See `docs/architecture_record/2026-08-13-migrate-real-data.md` for the
 concrete gotcha this split caught (a large volume almost
