@@ -99,6 +99,10 @@ persistence:
   page:
     type: configMap
     identifier: page
+    # Mount the file, not the directory: a ConfigMap directory serves its files
+    # through symlinks, which the server refuses (403). A subPath mount never
+    # updates in place; the chart's checksum annotation replaces the pod.
     globalMounts:
-      - path: /public
+      - path: /public/index.html
+        subPath: index.html
         readOnly: true
