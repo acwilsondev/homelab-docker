@@ -11,7 +11,8 @@ favorites one pair at a time:
 - `ghcr.io/acwilsondev/pecking-order` on `app-template`, at
   `rank.anarchy.pizza`, pinned to a commit tag. Those tags have no order, so
   Renovate does not update it: a new build is a change to the tag in
-  `values.yaml`.
+  `values.yaml`. (Changed the next day:
+  [Renovate updates it now](2026-12-31-auto-update-pecking-order.md).)
 - Its own `postgres:18`, as [Vikunja](../../k8s/apps/vikunja/values.yaml) has.
 - Native OIDC against Authelia, with `client_secret_basic` and PKCE. Password
   sign-in is off, so the app's first-visit `/setup` page does not exist and
