@@ -50,6 +50,14 @@
       "matchUpdateTypes": ["major"],
       "dependencyDashboardApproval": true,
       "automerge": false
+    },
+    {
+      "description": "Pecking Order is our own app and has a version for every merge to its main, so don't wait for Monday. Its hash and latest tags are not versions.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/acwilsondev/pecking-order"],
+      "versioning": "semver",
+      "schedule": ["at any time"],
+      "prPriority": 10
     }
   ]
 }
