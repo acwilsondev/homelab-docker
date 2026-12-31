@@ -88,7 +88,6 @@ configMaps:
             <li><a href="https://music.anarchy.pizza/"><strong>Listen to music</strong><span>Navidrome</span></a></li>
             <li><a href="https://vikunja.anarchy.pizza/"><strong>Keep track of tasks</strong><span>Vikunja</span></a></li>
             <li><a href="https://rank.anarchy.pizza/"><strong>Rank things, one pair at a time</strong><span>Pecking Order</span></a></li>
-            <li><a href="https://chat.anarchy.pizza/"><strong>Chat</strong><span>Element &middot; signs in separately: use single sign-on, or a chat account an admin made for you</span></a></li>
             <li><a href="https://vault.anarchy.pizza/"><strong>Keep your passwords</strong><span>Vaultwarden &middot; has its own separate login</span></a></li>
           </ul>
         </main>
