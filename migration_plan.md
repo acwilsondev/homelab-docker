@@ -37,6 +37,7 @@ happened. This file is just the index.
 27. [2026-12-31 — Add Otter Wiki](docs/architecture_record/2026-12-31-add-otterwiki.md) — a wiki stored in git, behind Authelia with no second login.
 28. [2026-12-31 — Remove Otter Wiki](docs/architecture_record/2026-12-31-remove-otterwiki.md) — not wanted after all; the namespace is deleted by hand.
 29. [2026-12-31 — Add a landing page at anarchy.pizza](docs/architecture_record/2026-12-31-add-landing-page.md) — one static list of the apps, behind Authelia.
+30. [2026-12-31 — Fix the landing page's 403](docs/architecture_record/2026-12-31-fix-landing-page-403.md) — the server refuses the symlinks of a ConfigMap directory mount.
 
 Real production incidents (outages, root cause, fix, follow-up) are
 tracked separately under `docs/incidents/`, not here — several of the
