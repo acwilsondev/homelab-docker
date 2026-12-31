@@ -7,7 +7,7 @@ controllers:
         image:
           repository: ghcr.io/acwilsondev/pecking-order
           # CI tags every main build with its full commit hash.
-          tag: "4d870e3691e08a0cffe2d3f77cb2b0711e936e9e"
+          tag: "bcf9b1f102ffadc116f1a92d655c9a6d621ad5fe"
         env:
           ORIGIN: "https://rank.anarchy.pizza"
           OIDC_ISSUER: "https://auth.anarchy.pizza"
