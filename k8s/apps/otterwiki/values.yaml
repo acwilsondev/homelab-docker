@@ -1,0 +1,78 @@
+controllers:
+  main:
+    annotations:
+      argocd.argoproj.io/sync-options: Replace=true
+    containers:
+      main:
+        image:
+          repository: redimp/otterwiki
+          tag: "2.29.0"
+        env:
+          TZ: America/Denver
+          # Sign-in comes from Authelia through Traefik. These headers are
+          # trusted from any sender: networkpolicy.yaml is what protects them.
+          AUTH_METHOD: PROXY_HEADER
+          AUTH_HEADERS_USERNAME: Remote-Name
+          AUTH_HEADERS_EMAIL: Remote-Email
+          AUTH_HEADERS_PERMISSIONS: Remote-Groups
+          # LLDAP group names. ADMIN does not imply the other three.
+          AUTH_ROLES_READ: admins,users
+          AUTH_ROLES_WRITE: admins,users
+          AUTH_ROLES_UPLOAD: admins,users
+          AUTH_ROLES_ADMIN: admins
+          # Not consulted with PROXY_HEADER. Set so the wiki does not fall back
+          # to anonymous access if AUTH_METHOD is ever changed.
+          READ_ACCESS: APPROVED
+          WRITE_ACCESS: APPROVED
+          ATTACHMENT_ACCESS: APPROVED
+        probes:
+          # kubelet sends no identity headers; /-/healthz needs none.
+          # Liveness is only TCP, so a git or database error takes the pod out
+          # of service without restart loops.
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              tcpSocket:
+                port: 80
+              periodSeconds: 30
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /-/healthz
+                port: 80
+              periodSeconds: 5
+              failureThreshold: 60
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /-/healthz
+                port: 80
+              periodSeconds: 30
+        resources:
+          requests:
+            cpu: 10m
+            memory: 128Mi
+          limits:
+            memory: 512Mi
+
+service:
+  main:
+    controller: main
+    ports:
+      http:
+        port: 80
+
+persistence:
+  data:
+    type: persistentVolumeClaim
+    accessMode: ReadWriteOnce
+    # Wiki git repository, db.sqlite, and settings.cfg with the SECRET_KEY the
+    # image generates on first start.
+    size: 1Gi
+    globalMounts:
+      - path: /app-data

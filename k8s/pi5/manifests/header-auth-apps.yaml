@@ -39,3 +39,24 @@ spec:
         - name: crowdsec-bouncer
           namespace: traefik
   tls: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: otterwiki
+  namespace: otterwiki
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`wiki.anarchy.pizza`)
+      kind: Rule
+      services:
+        - name: otterwiki
+          port: 80
+      middlewares:
+        - name: authelia-forwardauth
+          namespace: traefik
+        - name: crowdsec-bouncer
+          namespace: traefik
+  tls: {}
