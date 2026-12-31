@@ -1,0 +1,104 @@
+controllers:
+  main:
+    annotations:
+      argocd.argoproj.io/sync-options: Replace=true
+    pod:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+    containers:
+      main:
+        image:
+          repository: joseluisq/static-web-server
+          tag: "2.44.4"
+        env:
+          SERVER_PORT: "8080"
+          SERVER_ROOT: /public
+          # No max-age, so browsers do not hold on to an old copy of the page.
+          SERVER_CACHE_CONTROL_HEADERS: "false"
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        probes:
+          liveness:
+            enabled: true
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /
+                port: 8080
+        resources:
+          requests:
+            cpu: 5m
+            memory: 8Mi
+          limits:
+            memory: 32Mi
+
+service:
+  main:
+    controller: main
+    ports:
+      http:
+        port: 8080
+
+# The page. Edit it here: a change rolls the pod on sync.
+configMaps:
+  page:
+    data:
+      index.html: |
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="color-scheme" content="light dark">
+        <link rel="icon" href="data:,">
+        <title>anarchy.pizza</title>
+        <style>
+          :root { --bg: #f6f4f0; --card: #fff; --text: #1d1b19; --muted: #5c5751; --line: #ddd8d0; --accent: #a8361b; }
+          @media (prefers-color-scheme: dark) {
+            :root { --bg: #161514; --card: #211f1d; --text: #efebe5; --muted: #b3ada4; --line: #3a3734; --accent: #ff9a7a; }
+          }
+          * { box-sizing: border-box; }
+          body { margin: 0; padding: 2.5rem 1.25rem; background: var(--bg); color: var(--text); font: 1rem/1.5 system-ui, sans-serif; }
+          main { max-width: 44rem; margin: 0 auto; }
+          h1 { margin: 0 0 1.5rem; font-size: 1.6rem; }
+          ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); }
+          li { display: flex; }
+          a { flex: 1; display: block; padding: 1rem 1.1rem; background: var(--card); border: 1px solid var(--line); border-radius: .6rem; color: inherit; text-decoration: none; }
+          a:hover { border-color: var(--accent); }
+          a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+          strong { display: block; font-size: 1.1rem; color: var(--accent); }
+          span { display: block; font-size: .875rem; color: var(--muted); }
+        </style>
+        </head>
+        <body>
+        <main>
+          <h1>anarchy.pizza</h1>
+          <ul>
+            <li><a href="https://news.anarchy.pizza/"><strong>Read news feeds</strong><span>FreshRSS</span></a></li>
+            <li><a href="https://library.anarchy.pizza/"><strong>Find an ebook</strong><span>Calibre-Web</span></a></li>
+            <li><a href="https://music.anarchy.pizza/"><strong>Listen to music</strong><span>Navidrome</span></a></li>
+            <li><a href="https://vikunja.anarchy.pizza/"><strong>Keep track of tasks</strong><span>Vikunja</span></a></li>
+            <li><a href="https://rank.anarchy.pizza/"><strong>Rank things, one pair at a time</strong><span>Pecking Order</span></a></li>
+            <li><a href="https://chat.anarchy.pizza/"><strong>Chat</strong><span>Element &middot; signs in separately: use single sign-on, or a chat account an admin made for you</span></a></li>
+            <li><a href="https://vault.anarchy.pizza/"><strong>Keep your passwords</strong><span>Vaultwarden &middot; has its own separate login</span></a></li>
+          </ul>
+        </main>
+        </body>
+        </html>
+
+persistence:
+  page:
+    type: configMap
+    identifier: page
+    globalMounts:
+      - path: /public
+        readOnly: true

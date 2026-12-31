@@ -8,7 +8,7 @@ depends on what it natively supports:
 
 | Pattern | How it works | Apps using it |
 |---|---|---|
-| **Forward-auth gate** | Traefik calls Authelia before every request; the app itself has no auth (or its own login is disabled) | Dozzle, Uptime Kuma |
+| **Forward-auth gate** | Traefik calls Authelia before every request; the app itself has no auth (or its own login is disabled) | Dozzle, Uptime Kuma, the landing page |
 | **Header-auth SSO** | Authelia forwards a trusted header (`Remote-User`/`Remote-Email`); the app trusts it directly — real single login | FreshRSS, Calibre-web, Navidrome |
 | **Native OIDC** | The app talks to Authelia's OIDC endpoints itself; no forward-auth middleware needed | Vikunja, Pecking Order, Matrix (alongside native accounts — see `k8s/apps/matrix-synapse/values.yaml`) |
 
@@ -72,6 +72,10 @@ its password keeps working on `/rest/`, so delete it in Navidrome too.
 
 Access is role-based via two LDAP groups — `admins` (full access) and
 `users` (deny-listed from a few apps) — not per-app allow-lists.
+
+The landing page is at the bare domain, which `*.anarchy.pizza` does not match,
+so it has its own rule in `k8s/apps/authelia/configmap.yaml` admitting both
+groups.
 
 Apps not yet on this pattern: **Vaultwarden** (has its own native OIDC
 support, not yet wired up — it is on Traefik/TLS now, just not behind

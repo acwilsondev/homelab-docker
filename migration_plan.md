@@ -36,6 +36,7 @@ happened. This file is just the index.
 26. [2026-12-30 — Add Pecking Order](docs/architecture_record/2026-12-30-add-pecking-order.md) — ranking by pairwise picks, signed in through Authelia.
 27. [2026-12-31 — Add Otter Wiki](docs/architecture_record/2026-12-31-add-otterwiki.md) — a wiki stored in git, behind Authelia with no second login.
 28. [2026-12-31 — Remove Otter Wiki](docs/architecture_record/2026-12-31-remove-otterwiki.md) — not wanted after all; the namespace is deleted by hand.
+29. [2026-12-31 — Add a landing page at anarchy.pizza](docs/architecture_record/2026-12-31-add-landing-page.md) — one static list of the apps, behind Authelia.
 
 Real production incidents (outages, root cause, fix, follow-up) are
 tracked separately under `docs/incidents/`, not here — several of the

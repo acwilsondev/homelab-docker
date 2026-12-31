@@ -65,6 +65,7 @@ All apps below are live in k3s (`k8s/apps/<app>/`, except where noted), each its
 | App | Public URL | Auth |
 |---|---|---|
 | Authelia | `auth.${DOMAIN}` | — (it's the SSO provider) |
+| Landing page | `${DOMAIN}` | Forward-auth gate |
 | Dozzle | `dozzle.${DOMAIN}` | Forward-auth gate |
 | Uptime Kuma | `uptime.${DOMAIN}` | Forward-auth gate |
 | FreshRSS | `news.${DOMAIN}` | Header-auth SSO |
