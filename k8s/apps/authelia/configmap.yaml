@@ -60,6 +60,12 @@ data:
         - domain: "*.anarchy.pizza"
           subject: "group:users"
           policy: one_factor
+        # The landing page. The wildcard above does not match the bare domain.
+        - domain: "anarchy.pizza"
+          subject:
+            - "group:admins"
+            - "group:users"
+          policy: one_factor
 
     session:
       cookies:

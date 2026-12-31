@@ -189,7 +189,7 @@ sudo install linux-arm64/helm /usr/local/bin/helm
 
 ```bash
 for ns in argocd cert-manager tailscale traefik authelia calibre-web crowdsec \
-  dozzle freshrss lldap matrix navidrome pecking-order uptime-kuma vaultwarden \
+  dozzle freshrss landing lldap matrix navidrome pecking-order uptime-kuma vaultwarden \
   vikunja; do
   kubectl create namespace "$ns"
 done
