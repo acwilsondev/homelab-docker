@@ -71,6 +71,7 @@ All apps below are live in k3s (`k8s/apps/<app>/`, except where noted), each its
 | Calibre-web | `library.${DOMAIN}` | Header-auth SSO |
 | Navidrome (pi5 only, `k8s/pi5/navidrome/`) | `music.${DOMAIN}` | Header-auth SSO in a browser; its own passwords for phone apps (`/rest/`) |
 | Navidrome | `music.${DOMAIN}` | Header-auth SSO; phone apps use Navidrome's own passwords |
+| Otter Wiki | `wiki.${DOMAIN}` | Header-auth SSO |
 | Vikunja | `vikunja.${DOMAIN}` | Native OIDC |
 | Pecking Order | `rank.${DOMAIN}` | Native OIDC |
 | Vaultwarden | `vault.${DOMAIN}` | None yet (candidate) |

@@ -34,6 +34,7 @@ happened. This file is just the index.
 24. [2026-12-29 — Nightly off-site backups that prune themselves](docs/architecture_record/2026-12-29-nightly-offsite-with-pruning.md) — same retention as the local backup, and failures reach Uptime Kuma.
 25. [2026-12-30 — Remove Pinry](docs/architecture_record/2026-12-30-remove-pinry.md) — the image board is not kept; the namespace is deleted by hand.
 26. [2026-12-30 — Add Pecking Order](docs/architecture_record/2026-12-30-add-pecking-order.md) — ranking by pairwise picks, signed in through Authelia.
+27. [2026-12-31 — Add Otter Wiki](docs/architecture_record/2026-12-31-add-otterwiki.md) — a wiki stored in git, behind Authelia with no second login.
 
 Real production incidents (outages, root cause, fix, follow-up) are
 tracked separately under `docs/incidents/`, not here — several of the

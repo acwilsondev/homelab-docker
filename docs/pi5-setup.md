@@ -189,7 +189,7 @@ sudo install linux-arm64/helm /usr/local/bin/helm
 
 ```bash
 for ns in argocd cert-manager tailscale traefik authelia calibre-web crowdsec \
-  dozzle freshrss lldap matrix navidrome pecking-order uptime-kuma vaultwarden \
+  dozzle freshrss lldap matrix navidrome otterwiki pecking-order uptime-kuma vaultwarden \
   vikunja; do
   kubectl create namespace "$ns"
 done
@@ -359,7 +359,8 @@ done
 
 for d in authelia/authelia calibre-web/calibre-web freshrss/freshrss \
   lldap/lldap matrix/matrix-synapse navidrome/navidrome \
-  uptime-kuma/uptime-kuma vikunja/vikunja pecking-order/pecking-order; do
+  uptime-kuma/uptime-kuma vikunja/vikunja pecking-order/pecking-order \
+  otterwiki/otterwiki; do
   kubectl -n "${d%/*}" scale deploy "${d#*/}" --replicas=0
 done
 kubectl -n vaultwarden scale statefulset vaultwarden --replicas=0
