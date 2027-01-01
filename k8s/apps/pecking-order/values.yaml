@@ -7,7 +7,7 @@ controllers:
         image:
           repository: ghcr.io/acwilsondev/pecking-order
           # Every merge to its main is a new version. Renovate updates this.
-          tag: "0.4.0"
+          tag: "0.5.0"
         env:
           ORIGIN: "https://rank.anarchy.pizza"
           OIDC_ISSUER: "https://auth.anarchy.pizza"
